@@ -28,15 +28,20 @@ function limited(ip) {
   entry.count += 1;
   return entry.count > MAX_PER_WINDOW;
 }
+function requireToken(req, res, next) {
+  if (!process.env.DIAGNOSTICS_UPLOAD_TOKEN) return res.status(503).json({ error: 'Wysyłka diagnostyki nie jest skonfigurowana.' });
+  if (!tokenMatches(req)) return res.status(401).json({ error: 'Brak autoryzacji.' });
+  next();
+}
+function rateLimit(req, res, next) {
+  if (limited(String(req.ip || 'unknown'))) return res.status(429).json({ error: 'Limit wysyłek został osiągnięty. Spróbuj później.' });
+  next();
+}
 function safeText(value, max = 80) {
   return String(value || '').replace(/[\r\n\x00-\x1f]/g, ' ').trim().slice(0, max);
 }
 function mountDiagnostics(app, notifications) {
-  app.post('/api/diagnostics/report', upload.single('report'), async (req, res) => {
-    if (!process.env.DIAGNOSTICS_UPLOAD_TOKEN) return res.status(503).json({ error: 'Wysyłka diagnostyki nie jest skonfigurowana.' });
-    if (!tokenMatches(req)) return res.status(401).json({ error: 'Brak autoryzacji.' });
-    const ip = String(req.ip || 'unknown');
-    if (limited(ip)) return res.status(429).json({ error: 'Limit wysyłek został osiągnięty. Spróbuj później.' });
+  app.post('/api/diagnostics/report', requireToken, rateLimit, upload.single('report'), async (req, res) => {
     if (!req.file || req.file.mimetype !== 'application/json') return res.status(400).json({ error: 'Wymagany jest raport JSON.' });
     if (req.body.client !== 'MarkNetDiagnostics/1.0') return res.status(400).json({ error: 'Nieznany klient diagnostyczny.' });
     let report;
