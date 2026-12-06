@@ -193,7 +193,7 @@ async function diagnosticReport({hostname,generatedAt,overallScore,report}) {
  const info=await mailer().sendMail({
   from:process.env.SMTP_FROM,to:process.env.ADMIN_NOTIFY_EMAIL,
   subject:'MarkNet Diagnostyka — '+safeHost+' — '+score,
-  text:'Nowy raport diagnostyczny MarkNet.\\n\\nKomputer: '+safeHost+'\\nOcena orientacyjna: '+score+'\\nData: '+safeDate+'\\n\\nRaport JSON znajduje się w załączniku.',
+  text:'Nowy raport diagnostyczny MarkNet.\n\nKomputer: '+safeHost+'\nOcena orientacyjna: '+score+'\nData: '+safeDate+'\n\nRaport JSON znajduje się w załączniku.',
   attachments:[{filename:'MarkNet-Diagnostyka-'+safeHost+'-'+safeDate+'.json',content:report,contentType:'application/json'}]
  });
  return info.messageId||'ok';
