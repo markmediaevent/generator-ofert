@@ -185,4 +185,17 @@ async function testEmail(){
  const r=await mailer().sendMail({from:process.env.SMTP_FROM,to:process.env.ADMIN_NOTIFY_EMAIL,subject:'MarkNet Serwis - test powiadomień',text:'Połączenie SMTP działa poprawnie. Powiadomienia o zgłoszeniach mogą być wysyłane.'});
  return r.messageId||'ok';
 }
-module.exports={confirmation,emailConfirmation,adminEmail,mobileAlert,smtpReady,phoneReady,testEmail,welcomeUser};
+async function diagnosticReport({hostname,generatedAt,overallScore,report}) {
+ if(!process.env.ADMIN_NOTIFY_EMAIL)throw new Error('Brak ADMIN_NOTIFY_EMAIL');
+ const safeHost=String(hostname||'komputer').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,64)||'komputer';
+ const safeDate=String(generatedAt||new Date().toISOString()).replace(/[^0-9TZ._-]/g,'_').slice(0,48);
+ const score=Number.isFinite(overallScore)?String(overallScore)+'/100':'brak oceny';
+ const info=await mailer().sendMail({
+  from:process.env.SMTP_FROM,to:process.env.ADMIN_NOTIFY_EMAIL,
+  subject:'MarkNet Diagnostyka — '+safeHost+' — '+score,
+  text:'Nowy raport diagnostyczny MarkNet.\n\nKomputer: '+safeHost+'\nOcena orientacyjna: '+score+'\nData: '+safeDate+'\n\nRaport JSON znajduje się w załączniku.',
+  attachments:[{filename:'MarkNet-Diagnostyka-'+safeHost+'-'+safeDate+'.json',content:report,contentType:'application/json'}]
+ });
+ return info.messageId||'ok';
+}
+module.exports={confirmation,emailConfirmation,adminEmail,mobileAlert,smtpReady,phoneReady,testEmail,welcomeUser,diagnosticReport};

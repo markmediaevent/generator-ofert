@@ -8,6 +8,7 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const notifications=require('./notifications');
+const diagnostics=require('./diagnostics');
 const webpush=require('web-push');
 const {setupTenancy,migrateTenancy}=require('./tenancy');
 const {migrateInvitations,issueInvitation,sendPendingInvitations,setupInvitationRoutes}=require('./invitations');
@@ -50,6 +51,7 @@ app.use((req,res,next) => {
 });
 app.use('/api',(req,res,next)=>{if(!CONFIGURED && req.path!=='/health')return res.status(503).json({error:'Panel oczekuje na konfigurację bazy danych.'});next();});
 const db = new Pool({connectionString:process.env.DATABASE_URL||'postgres://localhost/unconfigured',ssl:process.env.DB_SSL==='true'?{rejectUnauthorized:true}:false,max:8});
+diagnostics.mountDiagnostics(app,notifications);
 const categories = ['CCTV','Kontrola dostępu (SKD)','Alarmy (SSWiN)','Telefonia','Sieć LAN / Wi-Fi','Światłowody','Połączenia GPEC','Bramy i szlabany','Domofony i wideodomofony','Inne'];
 const statuses = ['Nowe','Weryfikacja','W realizacji','Oczekiwanie na klienta','Rozwiązane','Zamknięte'];
 const kinds = ['Usterka','Awaria'];

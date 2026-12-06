@@ -45,3 +45,7 @@ GET /api/attachments/:id
 GET /api/reports/tickets/:id.pdf
 GET /api/reports/month.pdf?month=YYYY-MM
 GET /api/reports/month.csv?month=YYYY-MM
+
+## Raporty diagnostyczne MarkNet
+
+Klient Windows wysyła zatwierdzony przez użytkownika raport JSON przez HTTPS na `POST /api/diagnostics/report`. Serwer e-mailuje załącznik na `ADMIN_NOTIFY_EMAIL` przy użyciu istniejącej konfiguracji SMTP; raport nie jest zapisywany w bazie. Endpoint wymaga zmiennej środowiskowej `DIAGNOSTICS_UPLOAD_TOKEN` (długi, losowy token), bearer authorization, JSON i klienta `MarkNetDiagnostics/1.0`. Limity: 2 MB i 6 raportów na godzinę z jednego adresu IP. Ustaw token w Render jako sekret i przekaz go osobno do zaufanych instalacji aplikacji. Nie umieszczaj tokenu w publicznym repozytorium.
