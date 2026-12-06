@@ -29,7 +29,7 @@ function limited(ip) {
   return entry.count > MAX_PER_WINDOW;
 }
 function safeText(value, max = 80) {
-  return String(value || '').replace(/[\\r\\n\\x00-\\x1f]/g, ' ').trim().slice(0, max);
+  return String(value || '').replace(/[\r\n\x00-\x1f]/g, ' ').trim().slice(0, max);
 }
 function mountDiagnostics(app, notifications) {
   app.post('/api/diagnostics/report', upload.single('report'), async (req, res) => {
