@@ -32,7 +32,7 @@ function lockCad(message){
  if($('import-dialog').open)$('import-dialog').close();
  document.body.classList.add('cad-locked');$('workspace').inert=true;document.querySelector('.top-tools').inert=true;
  $('projects').replaceChildren();$('new').disabled=true;$('save').disabled=true;
- $('print-image').removeAttribute('src');$('print-legend').replaceChildren();
+ if($('legend-dialog').open)$('legend-dialog').close();$('print-image').removeAttribute('src');$('print-legend').replaceChildren();
  show($('auth-error'),true);$('auth-error').replaceChildren(make('span',message+' '),Object.assign(make('a','Wróć do panelu serwisu'),{href:'../'}));
 }
 function unlockCad(){admin=true;document.body.classList.remove('cad-locked');$('workspace').inert=false;document.querySelector('.top-tools').inert=false;show($('auth-error'),false);$('new').disabled=false;render();}
@@ -45,7 +45,7 @@ function buttons(){
  for(const k of ['dxf','csv','print','calibrate'])$(k).disabled=!project;
  $('full-dxf').disabled=!project||!!geom()?.pdf;$('projects').disabled=saving;
  $('export-pdf').disabled=!project||!geom()?.pdf||saving;show($('export-pdf'),!!geom()?.pdf);
- $('finish').disabled=!(activeRoute?.points.length>=2);
+ $('include-legend').disabled=!project||saving;$('include-legend').checked=overlay.includeLegend===true;$('preview-legend').disabled=!project;$('finish').disabled=!(activeRoute?.points.length>=2);
 }
 function fitBounds(bounds){
  if(!project||!bounds)return;
@@ -191,7 +191,12 @@ function renderProperties(){
  if(!obj){p.textContent='Wybierz urządzenie lub trasę.';return;}
  if(selected.type==='device'){
   const def=C.byId[obj.symbol];p.append(make('strong',def.label));inputField(p,'Oznaczenie',obj.tag,v=>update(obj,'tag',v.slice(0,80)));inputField(p,'Producent',obj.brand,v=>update(obj,'brand',v.slice(0,80)));inputField(p,'Dokładny model',obj.model,v=>update(obj,'model',v.slice(0,160)));inputField(p,'Adres IP',obj.ip,v=>update(obj,'ip',v.slice(0,80)));inputField(p,'Numer seryjny',obj.serial,v=>update(obj,'serial',v.slice(0,100)));inputField(p,'Port switcha',obj.port,v=>update(obj,'port',v.slice(0,100)));inputField(p,'Szafa / obudowa / pozycja U',obj.rack,v=>update(obj,'rack',v.slice(0,100)));inputField(p,'Obrót (°)',obj.angle,v=>Number.isFinite(v)&&update(obj,'angle',clamp(v,-360,360)),{type:'number',step:5,min:-360,max:360});inputField(p,'Rozmiar w jednostkach CAD',obj.size,v=>v>0&&update(obj,'size',clamp(v,1e-8,1e10)),{type:'number',step:'any',min:0.00000001});
-  if(def.extra==='camera'){inputField(p,'Kąt pola widzenia (°)',obj.fov,v=>Number.isFinite(v)&&update(obj,'fov',clamp(v,0,360)),{type:'number',min:0,max:360});inputField(p,'Zasięg umowny (m)',obj.range,v=>v>=0&&update(obj,'range',clamp(v,0,100000)),{type:'number',step:'any',min:0});}
+  if(def.extra==='camera'||def.extra==='detector'){inputField(p,'Kąt pola detekcji / widzenia (°)',obj.fov,v=>Number.isFinite(v)&&update(obj,'fov',clamp(v,0,360)),{type:'number',min:0,max:360});inputField(p,'Zasięg umowny (m)',obj.range,v=>v>=0&&update(obj,'range',clamp(v,0,100000)),{type:'number',step:'any',min:0});}
+  if(def.category==='SSWIN'){
+   for(const [key,label,max] of [['zone','Strefa',80],['input','Wejście centrali / ekspandera',80],['wire','Typ przewodu',100]])inputField(p,label,obj[key],v=>update(obj,key,v.slice(0,max)));
+   for(const [key,label,max] of [['mountHeight','Wysokość montażu [m]',1000],['wireLength','Długość przewodu [m]',100000]]){const f=inputField(p,label,obj[key],v=>update(obj,key,Number.isFinite(v)&&v>=0&&v<=max?v:null),{type:'number',step:'any',min:0,max});f.onchange=()=>update(obj,key,f.value===''?null:Number.isFinite(f.valueAsNumber)&&f.valueAsNumber>=0&&f.valueAsNumber<=max?f.valueAsNumber:null);}
+   const l=make('label','Konfiguracja linii'),sel=make('select');for(const v of ['','NC','NO','EOL','2EOL/NC','2EOL/NO','3EOL','BUS','RF'])option(sel,v,v||'Nie określono');sel.value=obj.connection||'';sel.onchange=()=>update(obj,'connection',sel.value);l.append(sel);p.append(l);
+  }
  }else{
   p.append(make('strong',cables[obj.cable].label),make('p','Długość: '+routeLen(obj)));inputField(p,'Oznaczenie',obj.tag,v=>update(obj,'tag',v.slice(0,80)));
   for(const [key,label] of [['from','Od urządzenia'],['to','Do urządzenia']]){let l=make('label',label),sel=make('select');option(sel,'','Bez powiązania');for(const d of overlay.devices)option(sel,d.id,d.tag+' · '+(d.model||C.byId[d.symbol].label));sel.value=obj[key];sel.onchange=()=>{checkpoint();obj[key]=sel.value;const d=overlay.devices.find(x=>x.id===sel.value);if(d)obj.points[key==='from'?0:obj.points.length-1]=[d.x,d.y];renderProperties();render();};l.append(sel);p.append(l);}inputField(p,'Port docelowy',obj.port,v=>update(obj,'port',v.slice(0,100)));
@@ -228,27 +233,48 @@ function exportDxf(withBase){
  const dxfText=s=>String(s).replace(/[\r\n]/g,' ').replace(/[^\x20-\x7e]/g,v=>'\\U+'+v.charCodeAt(0).toString(16).padStart(4,'0'));
  const text=(p,v,h,l)=>group(0,'TEXT',8,l,10,p[0],20,p[1],30,0,40,h,1,dxfText(v));
  const poly=(ps,l,closed=false)=>{for(let i=1;i<ps.length;i++)line(ps[i-1],ps[i],l);if(closed)line(ps.at(-1),ps[0],l);};
- const aci={CCTV:5,SSWIN:3,SKD:2,LAN:6,FIBER:6,RACK:4,SSP:1,TEL:4,AUTO:2,CABLE:8};
- const layer=c=>'MARKNET_'+c;group(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015');
- const unit=Object.entries({1:.0254,2:.3048,4:.001,5:.01,6:1,7:1000,10:.9144,14:.1}).find(([,v])=>v===overlay.unitMeters)?.[0];if(unit)group(9,'$INSUNITS',70,unit);group(0,'ENDSEC',0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',70,C.categories.length+(withBase?2:1),0,'LAYER',2,'0',70,0,62,7,6,'CONTINUOUS');
+ const aci={CCTV:5,SSWIN:1,SKD:2,LAN:6,FIBER:6,RACK:4,SSP:1,TEL:4,AUTO:2,CABLE:8};
+ const layer=c=>'MARKNET_'+c,routeLayer=r=>['ALARM6','ALARM8'].includes(r.cable)?'MARKNET_SSWIN_PRZEWODY':r.cable==='BUS'?'MARKNET_MAGISTRALA':r.cable.startsWith('PWR')?'MARKNET_ZASILANIE':layer(cables[r.cable].category);group(0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015');
+ const unit=Object.entries({1:.0254,2:.3048,4:.001,5:.01,6:1,7:1000,10:.9144,14:.1}).find(([,v])=>v===overlay.unitMeters)?.[0];if(unit)group(9,'$INSUNITS',70,unit);group(0,'ENDSEC',0,'SECTION',2,'TABLES',0,'TABLE',2,'LAYER',70,C.categories.length+(withBase?2:1)+(overlay.includeLegend?1:0)+5,0,'LAYER',2,'0',70,0,62,7,6,'CONTINUOUS');
  if(withBase)group(0,'LAYER',2,'MARKNET_BASE_SIMPLIFIED',70,0,62,8,6,'CONTINUOUS');
+ for(const [name,col] of [['MARKNET_SSWIN_PRZEWODY',3],['MARKNET_MAGISTRALA',5],['MARKNET_ZASILANIE',30],['MARKNET_SSWIN_ZASIEGI',4],['MARKNET_SSWIN_OPISY',8]])group(0,'LAYER',2,name,70,0,62,col,6,'CONTINUOUS');
+ if(overlay.includeLegend)group(0,'LAYER',2,'MARKNET_LEGENDA',70,0,62,7,6,'CONTINUOUS');
  for(const cat of C.categories)group(0,'LAYER',2,layer(cat.id),70,0,62,aci[cat.id]||7,6,'CONTINUOUS');
  group(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
  if(withBase)for(const p of geom().primitives){if(p.kind==='line')poly(p.points,'MARKNET_BASE_SIMPLIFIED');else text([p.x,p.y],p.text,p.size,'MARKNET_BASE_SIMPLIFIED');}
- for(const r of overlay.routes){const l=layer(cables[r.cable].category);poly(r.points,l);text(r.points[0],r.tag+' '+cables[r.cable].label,Math.max(geom().bounds[2]-geom().bounds[0],geom().bounds[3]-geom().bounds[1])/180,l);}
+ for(const r of overlay.routes){const l=routeLayer(r);poly(r.points,l);text(r.points[0],r.tag+' '+cables[r.cable].label,Math.max(geom().bounds[2]-geom().bounds[0],geom().bounds[3]-geom().bounds[1])/180,l);}
  for(const d of overlay.devices){const def=C.byId[d.symbol],l=layer(def.category),f=d.size/24,a=d.angle*Math.PI/180,transform=(x,y)=>[d.x+f*(x*Math.cos(a)+y*Math.sin(a)),d.y+f*(x*Math.sin(a)-y*Math.cos(a))];for(const p of C.shapes[def.shape]){
   if(p.t==='l')line(transform(p.x1,p.y1),transform(p.x2,p.y2),l);
   else if(p.t==='r')poly([[p.x,p.y],[p.x+p.w,p.y],[p.x+p.w,p.y+p.h],[p.x,p.y+p.h]].map(p=>transform(...p)),l,true);
   else if(p.t==='p'){let arr=[];for(let i=0;i<p.p.length;i+=2)arr.push(transform(p.p[i],p.p[i+1]));poly(arr,l);}
   else if(p.t==='c')c(transform(p.x,p.y),p.r*f,l);
- }text([d.x+d.size*.55,d.y-d.size*.55],d.tag+' '+(d.model||def.label),d.size*.35,l);}
+ }if(def.category==='SSWIN'&&d.fov&&d.range&&overlay.unitMeters){const rad=d.range/overlay.unitMeters,pts=[[d.x,d.y]];for(let i=0;i<=36;i++){const angle=a+(i/36-.5)*d.fov*Math.PI/180;pts.push([d.x+rad*Math.cos(angle),d.y+rad*Math.sin(angle)]);}poly(pts,'MARKNET_SSWIN_ZASIEGI',true);}text([d.x+d.size*.55,d.y-d.size*.55],d.tag+' '+(d.model||def.label),d.size*.35,def.category==='SSWIN'?'MARKNET_SSWIN_OPISY':l);}
+ if(overlay.includeLegend){
+  const b=geom().bounds,span=Math.max(b[2]-b[0],b[3]-b[1],1e-8),u=span/90,rows=C.legendRows(overlay),x=Math.max(b[2],...overlay.devices.map(d=>d.x+d.size),...overlay.routes.map(r=>Math.max(...r.points.map(p=>p[0]))))+u*5,y=b[3],l='MARKNET_LEGENDA';
+  text([x,y],'LEGENDA - MarkNet',u*1.6,l);
+  rows.forEach((row,i)=>{const yy=y-u*(4+i*3),t=(a,b)=>[x+u*1.1+a*u/13,yy-b*u/13],sl=row.kind==='device'?layer(row.category):routeLayer({cable:row.code});
+   if(row.kind==='route')line(t(-12,0),t(12,0),sl);else for(const p of C.shapes[row.shape]){if(p.t==='l')line(t(p.x1,p.y1),t(p.x2,p.y2),sl);else if(p.t==='r')poly([[p.x,p.y],[p.x+p.w,p.y],[p.x+p.w,p.y+p.h],[p.x,p.y+p.h]].map(a=>t(...a)),sl,true);else if(p.t==='p'){const pts=[];for(let j=0;j<p.p.length;j+=2)pts.push(t(p.p[j],p.p[j+1]));poly(pts,sl);}else if(p.t==='c')c(t(p.x,p.y),p.r*u/13,sl);}
+   text([x+u*3,yy-u*.4],row.code+' | '+row.label+' | '+row.count,u*.8,l);
+  });
+ }
  group(0,'ENDSEC',0,'EOF');download(filename()+(withBase?'_rzut_uproszczony':'_nakladka')+'.dxf',out.join('\n')+'\n','application/dxf');
 }
-function csv(){const dev=id=>overlay.devices.find(d=>d.id===id)?.tag||'';const sanitize=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};const rows=[['Typ','Oznaczenie','System','Symbol / trasa','Producent','Model','Adres IP','Numer seryjny','Szafa/U','Port','Od','Do','Długość [m]','Notatki']];
- for(const d of overlay.devices){const def=C.byId[d.symbol];rows.push(['Urządzenie',d.tag,category[def.category].name,def.label,d.brand,d.model,d.ip,d.serial,d.rack,d.port,'','','',d.notes]);}
- for(const r of overlay.routes){const k=cables[r.cable];rows.push(['Trasa',r.tag,category[k.category].name,k.label,'','','','','',r.port,dev(r.from),dev(r.to),overlay.unitMeters?(lengthOf(r)*overlay.unitMeters).toFixed(2):'',r.notes]);}
+function csv(){const dev=id=>overlay.devices.find(d=>d.id===id)?.tag||'';const sanitize=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};const rows=[['Typ','Oznaczenie','System','Symbol / trasa','Producent','Model','Adres IP','Numer seryjny','Szafa/U','Port','Od','Do','Długość [m]','Notatki','Strefa','Wejście centrali','Wysokość montażu [m]','Konfiguracja','Przewód','Długość przewodu [m]']];
+ for(const d of overlay.devices){const def=C.byId[d.symbol];rows.push(['Urządzenie',d.tag,category[def.category].name,def.label,d.brand,d.model,d.ip,d.serial,d.rack,d.port,'','','',d.notes,d.zone,d.input,d.mountHeight,d.connection,d.wire,d.wireLength]);}
+ for(const r of overlay.routes){const k=cables[r.cable];rows.push(['Trasa',r.tag,category[k.category].name,k.label,'','','','','',r.port,dev(r.from),dev(r.to),overlay.unitMeters?(lengthOf(r)*overlay.unitMeters).toFixed(2):'',r.notes,'','','','','','']);}
  download(filename()+'_zestawienie.csv','\uFEFF'+rows.map(r=>r.map(sanitize).join(';')).join('\r\n'),'text/csv;charset=utf-8');}
-function print(){if(!project)return;const b=geom().bounds,w=2200,h=1450,v={scale:Math.min((w-110)/Math.max(b[2]-b[0],1e-8),(h-110)/Math.max(b[3]-b[1],1e-8))};v.x=w/2-(b[0]+b[2])/2*v.scale;v.y=h/2+(b[1]+b[3])/2*v.scale;let cn=make('canvas');cn.width=w;cn.height=h;drawDrawing(cn.getContext('2d'),w,h,v,false);$('print-title').textContent='MarkNet · '+project.name+' · '+(project.floor||'');$('print-image').src=cn.toDataURL();const p=$('print-legend');p.replaceChildren(make('h2','Legenda / urządzenia i trasy'));for(const d of overlay.devices)p.append(make('p',d.tag+' — '+C.byId[d.symbol].label+(d.model?' / '+d.model:'')));for(const r of overlay.routes)p.append(make('p',r.tag+' — '+cables[r.cable].label+' · '+routeLen(r)));if(geom().warnings.length)p.append(make('p','Uwaga: rzut uproszczony; zweryfikuj z oryginałem.'));window.print();}
+function legendTable(){
+ const rows=C.legendRows(overlay),table=make('table',null,'legend-table'),head=make('thead'),hr=make('tr'),body=make('tbody');for(const x of ['Symbol','Kod','Opis / model','Ilość'])hr.append(make('th',x));head.append(hr);table.append(head,body);
+ for(const row of rows){const tr=make('tr'),td=make('td'),icon=make('canvas');icon.width=80;icon.height=50;const c=icon.getContext('2d');c.translate(40,25);c.scale(2,2);
+  if(row.kind==='device')drawShape(c,row.shape,row.color,1);else{c.strokeStyle=row.color;c.lineWidth=2;c.beginPath();c.moveTo(-16,0);c.lineTo(16,0);c.stroke();}
+  td.append(icon);tr.append(td,make('td',row.code),make('td',row.label),make('td',String(row.count)));body.append(tr);
+ }
+ if(!rows.length){const tr=make('tr'),td=make('td','Brak urządzeń i tras');td.colSpan=4;tr.append(td);body.append(tr);}return table;
+}
+$('include-legend').onchange=()=>{if(project&&!saving){const checked=$('include-legend').checked;checkpoint();overlay.includeLegend=checked;render();}};
+$('preview-legend').onclick=()=>{if(project){$('legend-preview').replaceChildren(legendTable());$('legend-dialog').showModal();}};
+$('close-legend').onclick=()=>$('legend-dialog').close();
+function print(){if(!project)return;const b=geom().bounds,w=2200,h=1450,v={scale:Math.min((w-110)/Math.max(b[2]-b[0],1e-8),(h-110)/Math.max(b[3]-b[1],1e-8))};v.x=w/2-(b[0]+b[2])/2*v.scale;v.y=h/2+(b[1]+b[3])/2*v.scale;let cn=make('canvas');cn.width=w;cn.height=h;drawDrawing(cn.getContext('2d'),w,h,v,false);$('print-title').textContent='MarkNet · '+project.name+' · '+(project.floor||'');$('print-image').src=cn.toDataURL();const p=$('print-legend');p.replaceChildren();if(overlay.includeLegend){p.append(make('h2','Legenda projektu'),legendTable());}if(geom().warnings.length)$('print-title').textContent+=' · Rzut uproszczony – zweryfikuj z oryginałem';window.print();}
 async function exportPdf(){if(!admin||!project||!geom()?.pdf||saving)return;const pid=project.id,outName=filename()+'_strona_'+geom().pdf.page+'.pdf';const form=new FormData();form.append('overlay',JSON.stringify(overlay));saving=true;buttons();status('Generowanie wektorowej nakładki PDF…');try{const r=await fetch(API_BASE+'/api/admin/cad/projects/'+encodeURIComponent(pid)+'/export-pdf',{method:'POST',credentials:API_BASE?'omit':'same-origin',headers:headers(),body:form});if(r.status===401||r.status===403)lockCad('Brak dostępu do modułu CAD.');if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'Błąd eksportu PDF');}download(outName,await r.blob(),'application/pdf');status('Pobrano PDF – strona z oznaczeniami.');}catch(e){status(e.message);}finally{saving=false;buttons();}}
 function demo(){
  if(!admin||!warnUnsaved())return;
