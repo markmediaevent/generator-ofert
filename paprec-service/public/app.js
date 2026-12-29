@@ -81,6 +81,7 @@ async function setupPortal(){
  // Firma klienta pochodzi wyłącznie z sesji serwera. Nie ma możliwości wyboru innej firmy.
  const isAdmin=state.me.role==='admin';
  restrictAdminSections(isAdmin);
+ const cadAllowed=state.me.cadAccess===true;show('cad-open',cadAllowed);$('cad-open').inert=!cadAllowed;$('cad-open').setAttribute('aria-hidden',String(!cadAllowed));
  show('new-org-wrap',isAdmin);
  show('client-org-wrap',!isAdmin);
  $('new-organization').disabled=!isAdmin;

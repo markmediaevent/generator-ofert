@@ -19,7 +19,7 @@ assert.throws(()=>validate({devices:[{...d,symbol:'__proto__'}],routes:[]}));
 assert.throws(()=>validate({devices:[d,d],routes:[]}));
 assert.throws(()=>validate({devices:[],routes:[{...r,points:[[Infinity,0],[1,1]]}]}));
 const source=fs.readFileSync(require.resolve('../cad-projects'),'utf8');
-for(const m of source.matchAll(/app\.(get|post)\(p\+[^,]+,([^\n]+)/g))assert.match(m[2],/^auth,adminOnly,cadOwnerOnly,/);
+for(const m of source.matchAll(/app\.(get|post)\(p\+[^,]+,([^\n]+)/g))assert.match(m[2],/^auth,(?:adminOnly,cadOwnerOnly|accessOnly),/);
 console.log('MarkNet CAD: katalog, geometria, walidacja i uprawnienia OK.');
 
 assert.notEqual(C.byId.pir.shape,C.byId.dual.shape);assert.equal(C.byId['satel-slim-dual'].shape,C.byId.dual.shape);
