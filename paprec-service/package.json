@@ -6,21 +6,23 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check tenancy.js && node --check notifications.js && node --check service-protocol.js && node --check public/app.js && node --check public/management.js && node --check public/sw.js && node --check invitations.js && node --check work-calendar-reports.js && node --check public/calendar.js && node --check public/calendar-report.js && node --check work-calendar.js && node --check login-history.js && node tests/admin-audit-access.test.js && node --check cad-dwg-convert.cjs && node --check cad-parser.cjs && node --check cad-projects.js && node --check public/cad/catalog.js && node --check public/cad/editor.js && node tests/cad.test.js && node tests/cad-api.test.js"
+    "check": "node --check server.js && node --check tenancy.js && node --check notifications.js && node --check service-protocol.js && node --check public/app.js && node --check public/management.js && node --check public/sw.js && node --check invitations.js && node --check work-calendar-reports.js && node --check public/calendar.js && node --check public/calendar-report.js && node --check work-calendar.js && node --check login-history.js && node tests/admin-audit-access.test.js && node --check cad-pdf.cjs && node --check cad-dwg-convert.cjs && node --check cad-parser.cjs && node --check cad-projects.js && node --check public/cad/catalog.js && node --check public/cad/pdf-view.js && node --check public/cad/editor.js && node tests/cad.test.js && node tests/cad-api.test.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@mlightcad/libredwg-web": "0.10.3",
+    "dxf-parser": "1.1.2",
     "express": "^4.21.2",
-    "pg": "^8.13.3",
     "helmet": "^8.0.0",
-    "pdfkit": "^0.16.0",
     "multer": "^2.0.2",
     "nodemailer": "^7.0.10",
-    "web-push": "^3.6.7",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38",
+    "pdfkit": "^0.16.0",
+    "pg": "^8.13.3",
     "sharp": "^0.34.4",
-    "@mlightcad/libredwg-web": "0.10.3",
-    "dxf-parser": "1.1.2"
+    "web-push": "^3.6.7"
   }
 }

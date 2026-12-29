@@ -26,7 +26,7 @@ const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
  const call=(p,role='admin',opts={})=>fetch(url+p,{...opts,headers:{'x-test-role':role}});
  try{
   assert.equal((await fetch(url+'/projects')).status,401);
-  for(const role of ['client','other-admin','same-login'])for(const [p,method] of [['/projects','GET'],['/organizations','GET'],['/projects','POST'],['/projects/1','GET'],['/projects/1/original','GET'],['/projects/1/save','POST']])assert.equal((await call(p,role,{method})).status,403,role+' '+method+' '+p);
+  for(const role of ['client','other-admin','same-login'])for(const [p,method] of [['/projects','GET'],['/organizations','GET'],['/projects','POST'],['/projects/1','GET'],['/projects/1/original','GET'],['/projects/1/save','POST'],['/projects/1/export-pdf','POST']])assert.equal((await call(p,role,{method})).status,403,role+' '+method+' '+p);
  
   const groups=[0,'SECTION',2,'HEADER',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES',0,'LINE',8,'WALL',10,0,20,0,30,0,11,1000,21,2500,31,0,0,'ENDSEC',0,'EOF'];
   const original=groups.join('\n')+'\n',form=new FormData();form.append('organization','1');form.append('name','Test');form.append('building','Hala');form.append('floor','0');form.append('drawing',new Blob([original]),'test.dxf');
@@ -35,6 +35,10 @@ const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
   const ov={devices:[{id:'x',symbol:'cam-bullet',x:1,y:2,angle:0,size:5}],routes:[],unitMeters:.001};const update=new FormData();update.append('revision','1');update.append('overlay',JSON.stringify(ov));
   r=await call('/projects/1/save','admin',{method:'POST',body:update});assert.equal(r.status,200,await r.clone().text());assert.equal(row.revision,2);assert.equal(row.overlay.devices[0].symbol,'cam-bullet');
   r=await call('/projects/1/save','admin',{method:'POST',body:update});assert.equal(r.status,409);
+  const bytes=require('node:child_process').execFileSync(process.execPath,['-e',"const{PDFDocument,degrees}=require('pdf-lib');(async()=>{const p=await PDFDocument.create();p.addPage([600,800]);const q=p.addPage([1000,600]);q.setCropBox(100,50,850,500);q.setRotation(degrees(90));q.drawText('BASE VECTOR',{x:120,y:80,size:18});process.stdout.write(Buffer.from(await p.save()));})();"],{cwd:require('node:path').resolve(__dirname,'..')});
+  const input=new FormData();input.append('organization','1');input.append('name','PDF test');input.append('page','2');input.append('drawing',new Blob([bytes]),'test.pdf');r=await call('/projects','admin',{method:'POST',body:input});assert.equal(r.status,201,await r.clone().text());assert.equal(row.geometry.pdf.page,2);assert.equal(row.geometry.pdf.count,2);assert.deepEqual(row.geometry.bounds,[0,0,500,850]);assert.equal(row.geometry.unitMeters,null);
+  assert.deepEqual(Buffer.from(await (await call('/projects/1/original')).arrayBuffer()),Buffer.from(bytes));
+  const exp=new FormData();exp.append('overlay',JSON.stringify({devices:[{id:'p',symbol:'satel-slim-dual',x:200,y:400,angle:0,size:30,tag:'PIR-001'}],routes:[],unitMeters:.01}));r=await call('/projects/1/export-pdf','admin',{method:'POST',body:exp});assert.equal(r.status,200,await r.clone().text());let out=await require('pdf-lib').PDFDocument.load(await r.arrayBuffer());assert.equal(out.getPageCount(),1);assert.equal(out.getPage(0).getRotation().angle,90);assert.equal(out.getPage(0).getCropBox().width,850);
   assert.equal((await call('/projects/1/original','client')).status,403);owner={...owner,id:'99'};await migrateCadOwner(db);assert.equal(canUseCad(owner),false);assert.equal((await call('/projects')).status,403);console.log('CAD API: owner ID binding, denied all other accounts and replacement login, DXF and save passed (test database adapter).');
  }finally{server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

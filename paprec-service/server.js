@@ -27,7 +27,7 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: { directives: {
   defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"],
-  imgSrc: ["'self'", 'data:', 'blob:'], objectSrc: ["'none'"], baseUri: ["'none'"],
+  imgSrc: ["'self'", 'data:', 'blob:'], workerSrc: ["'self'", 'blob:'], fontSrc: ["'self'", 'data:', 'blob:'], objectSrc: ["'none'"], baseUri: ["'none'"],
   frameAncestors: ["'none'"], formAction: ["'self'"]
 }} }));
 app.use(express.json({ limit: '64kb' }));
@@ -632,6 +632,13 @@ app.post('/api/admin/users/:id/reset-password',auth,adminOnly,longId,async(req,r
  }catch(e){next(e);}
 });
 app.get('/api/health',async(req,res)=>{if(!CONFIGURED)return res.status(503).json({status:'setup_required'});try{await db.query('SELECT 1');res.json({status:'ok'});}catch{res.status(503).json({status:'unavailable'});}});
+// Public, version-pinned rendering library only. Never serve project data here.
+const pdfAssets=path.dirname(require.resolve('pdfjs-dist/package.json'));
+app.use('/cad-assets',(req,res,next)=>{res.set('Cross-Origin-Resource-Policy','cross-origin');next();});
+app.get('/cad-assets/pdf.mjs',(req,res)=>res.type('text/javascript').sendFile(path.join(pdfAssets,'build','pdf.min.mjs')));
+app.get('/cad-assets/pdf.worker.mjs',(req,res)=>res.type('text/javascript').sendFile(path.join(pdfAssets,'build','pdf.worker.min.mjs')));
+app.use('/cad-assets/cmaps',express.static(path.join(pdfAssets,'cmaps'),{index:false,fallthrough:false}));
+app.use('/cad-assets/standard_fonts',express.static(path.join(pdfAssets,'standard_fonts'),{index:false,fallthrough:false}));
 app.use('/cad',auth,cadOwnerOnly);
 app.use(express.static(path.join(__dirname,'public'),{index:'index.html',setHeaders(res){res.set('Cache-Control','no-store');}}));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
