@@ -60,8 +60,9 @@ function validate(data){
   return {id:rid,cable:r.cable,color:normalizeRouteColor(r.color),points:r.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error('Niepoprawny punkt.');return [coord(p[0]),coord(p[1])];}),tag:text(r.tag,80),from:text(r.from,60),to:text(r.to,60),port:text(r.port,100),notes:text(r.notes,400)};
  });
  for(const r of routes){if(r.from&&!devIds.has(r.from))r.from='';if(r.to&&!devIds.has(r.to))r.to='';}
+ const baseMasks=data.baseMasks??[];if(!Array.isArray(baseMasks)||baseMasks.length>500||baseMasks.some(m=>!m||!number(m.x,-1e12,1e12)||!number(m.y,-1e12,1e12)||!number(m.width,1e-8,1e10)||!number(m.height,1e-8,1e10)))throw Error('Niepoprawne zasłony podkładu.');
  let legendPlacement=null;if(data.legendPlacement!=null){const l=data.legendPlacement;if(!l||!number(l.x,-1e12,1e12)||!number(l.y,-1e12,1e12)||!number(l.width,1e-8,1e10))throw Error('Niepoprawne położenie legendy.');legendPlacement={x:l.x,y:l.y,width:l.width};}
- return {devices,routes,includeLegend:data.includeLegend===true,legendPlacement,unitMeters:number(data.unitMeters,1e-10,1e6)?data.unitMeters:null};
+ return {devices,routes,includeLegend:data.includeLegend===true,hideBaseText:data.hideBaseText===true,baseMasks:baseMasks.map(({x,y,width,height})=>({x,y,width,height})),legendPlacement,unitMeters:number(data.unitMeters,1e-10,1e6)?data.unitMeters:null};
 }
 // Bind the confirmed personal owner account once. No admin-wide access or
 // reassignment on later startups (even if a username is recreated).
@@ -209,6 +210,21 @@ function setupCadProjects(app,db,auth,adminOnly){
   const row=(await db.query('SELECT filename,original FROM cad_projects WHERE id=$1'+scope(req,'cad_projects',2),args(req,[req.params.id]))).rows[0];
   if(!row)return error(res,404,'Projekt nie istnieje.');
   res.set('X-Content-Type-Options','nosniff');res.type('application/octet-stream');res.attachment(row.filename);res.send(row.original);
+ }));
+ app.get(p+'/projects/:id/clean-base',auth,accessOnly,mid,route(async(req,res)=>{
+  if(parsing||process.memoryUsage().rss>220*MiB||cgroupPressure())return error(res,429,'Serwer zajęty. Spróbuj ponownie później.');parsing=true;
+  let dir;try{
+   const row=(await db.query("SELECT filename,original,geometry FROM cad_projects WHERE id=$1 AND format='pdf'"+scope(req,'cad_projects',2),args(req,[req.params.id]))).rows[0];
+   if(!row||!row.geometry?.pdf)return error(res,404,'Projekt PDF nie istnieje.');
+   dir=await fs.mkdtemp(path.join(os.tmpdir(),'marknet-clean-'));
+   const input=path.join(dir,'source.pdf'),output=path.join(dir,'base.pdf'),info=path.join(dir,'info.json');
+   await fs.writeFile(input,row.original);
+   try{await stage(['--max-old-space-size=125',path.join(__dirname,'cad-pdf.cjs'),'clean',input,String(row.geometry.pdf.page),output,info],{timeout:25000,maxRss:310});}catch{return error(res,422,'Nie udało się oczyścić podkładu PDF.');}
+   const stat=await fs.stat(output);if(stat.size>24*MiB)return error(res,422,'Podkład jest za duży.');
+   const bytes=await fs.readFile(output),meta=JSON.parse(await fs.readFile(info,'utf8'));
+   res.set('Access-Control-Expose-Headers','X-CAD-Text-Removed, X-CAD-Text-Skipped');res.set('X-CAD-Text-Removed',String(meta.count));res.set('X-CAD-Text-Skipped',String(meta.skipped));
+   res.type('application/pdf');res.send(bytes);
+  }finally{try{if(dir)await fs.rm(dir,{recursive:true,force:true});}finally{parsing=false;}}
  }));
  app.post(p+'/projects/:id/export-pdf',auth,accessOnly,mid,overlayUpload,route(async(req,res)=>{
   let overlay;try{overlay=validate(JSON.parse(req.body.overlay));}catch(e){return error(res,400,'Niepoprawne dane nakładki.');}

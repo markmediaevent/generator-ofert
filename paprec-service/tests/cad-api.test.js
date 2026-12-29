@@ -36,7 +36,7 @@ const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
  const call=(p,role='admin',opts={})=>fetch(url+p,{...opts,headers:{'x-test-role':role,...opts.headers}});
  try{
   assert.equal((await fetch(url+'/projects')).status,401);
-  for(const role of ['client','other-admin','same-login'])for(const [p,method] of [['/projects','GET'],['/organizations','GET'],['/projects','POST'],['/projects/1','GET'],['/projects/1/original','GET'],['/projects/1/save','POST'],['/projects/1/export-pdf','POST']])assert.equal((await call(p,role,{method})).status,403,role+' '+method+' '+p);
+  for(const role of ['client','other-admin','same-login'])for(const [p,method] of [['/projects','GET'],['/organizations','GET'],['/projects','POST'],['/projects/1','GET'],['/projects/1/original','GET'],['/projects/1/clean-base','GET'],['/projects/1/save','POST'],['/projects/1/export-pdf','POST']])assert.equal((await call(p,role,{method})).status,403,role+' '+method+' '+p);
  
   const groups=[0,'SECTION',2,'HEADER',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES',0,'LINE',8,'WALL',10,0,20,0,30,0,11,1000,21,2500,31,0,0,'ENDSEC',0,'EOF'];
   const original=groups.join('\n')+'\n',form=new FormData();form.append('organization','1');form.append('name','Test');form.append('building','Hala');form.append('floor','0');form.append('drawing',new Blob([original]),'test.dxf');
@@ -84,9 +84,15 @@ const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
   assert.equal((await post('/projects/1/access',{user_id:'7',access_level:'view'})).status,200);
   const pdfShared=await call('/projects/1/original','client');assert.equal(pdfShared.status,200);assert.deepEqual(Buffer.from(await pdfShared.arrayBuffer()),Buffer.from(bytes));
   const sharedExport=await call('/projects/1/export-pdf','client',{method:'POST',body:exp});assert.equal(sharedExport.status,200,await sharedExport.clone().text());assert.equal((await require('pdf-lib').PDFDocument.load(await sharedExport.arrayBuffer())).getPageCount(),1);
+  const pdfLib=require('pdf-lib'),hex=t=>Buffer.from(t).toString('hex').toUpperCase();
+  const contentText=doc=>{const c=doc.getPage(0).node.Contents(),arr=c instanceof pdfLib.PDFArray?Array.from({length:c.size()},(_,i)=>c.lookup(i)):[c];return arr.map(st=>Buffer.from(pdfLib.decodePDFRawStream(st).decode()).toString('latin1')).join('\n').toUpperCase();};
+  const cleanRes=await call('/projects/1/clean-base','client');assert.equal(cleanRes.status,200,await cleanRes.clone().text());assert.equal(cleanRes.headers.get('x-cad-text-removed'),'1');const cleanDoc=await pdfLib.PDFDocument.load(await cleanRes.arrayBuffer());assert.equal(cleanDoc.getPageCount(),1);assert.equal(cleanDoc.getPage(0).getRotation().angle,90);assert.ok(!contentText(cleanDoc).includes(hex('BASE VECTOR')));
+  const cleanExp=new FormData();cleanExp.append('overlay',JSON.stringify({devices:[{id:'p',symbol:'satel-slim-dual',x:200,y:400,angle:0,size:30,tag:'KEEP-MARKNET'}],routes:[],hideBaseText:true}));const cleanExport=await call('/projects/1/export-pdf','client',{method:'POST',body:cleanExp});assert.equal(cleanExport.status,200,await cleanExport.clone().text());const cleanText=contentText(await pdfLib.PDFDocument.load(await cleanExport.arrayBuffer()));assert.ok(!cleanText.includes(hex('BASE VECTOR')));assert.ok(cleanText.includes(hex('KEEP-MARKNET')));
+  assert.equal((await call('/projects/2/clean-base','client')).status,404);
   assert.equal((await call('/projects/2/export-pdf','client',{method:'POST',body:exp})).status,404);
   assert.equal((await post('/projects/1/access',{user_id:'7',access_level:'none'})).status,200);
   assert.equal((await call('/projects/1/original','client')).status,404);
+  assert.equal((await call('/projects/1/clean-base','client')).status,404);
   assert.equal((await call('/projects/1/export-pdf','client',{method:'POST',body:exp})).status,404);
   assert.equal((await post('/access',{user_id:'7',enabled:false})).status,200);
   console.log('CAD API: shared PDF original bytes, export, denied unshared projects and SQL bind parameters passed.');
