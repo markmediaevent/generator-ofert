@@ -3,8 +3,38 @@ const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
 const {execFile}=require('node:child_process');
-const {promisify}=require('node:util');
-const exec=promisify(execFile);
+const syncFs=require('node:fs');
+// A 512 MiB service must not allow an untrusted DWG converter to exhaust the
+// portal's cgroup. Conservative combined RSS and per-child ceilings.
+const MiB=1024*1024;
+function processRss(pid){
+ try{const m=syncFs.readFileSync('/proc/'+pid+'/status','utf8').match(/^VmRSS:\s+(\d+)\s+kB/m);return m?Number(m[1])*1024:0;}catch{return 0;}
+}
+function cgroupPressure(){
+ for(const [usage,limit] of [['/sys/fs/cgroup/memory.current','/sys/fs/cgroup/memory.max'],['/sys/fs/cgroup/memory/memory.usage_in_bytes','/sys/fs/cgroup/memory/memory.limit_in_bytes']]){
+  try{const l=Number(syncFs.readFileSync(limit,'utf8').trim()),u=Number(syncFs.readFileSync(usage,'utf8').trim());if(Number.isFinite(l)&&l>0&&l<2**40&&Number.isFinite(u))return u>l*.88;}catch{}
+ }
+ return false;
+}
+function stage(args,{timeout,maxRss}){
+ return new Promise((resolve,reject)=>{
+  let tripped=false,timer;
+  const child=execFile(process.execPath,args,{timeout,maxBuffer:1024*1024,windowsHide:true},(error)=>{
+   clearInterval(timer);if(tripped)return reject(Error('Zbyt duże zużycie pamięci importu.'));if(error)return reject(error);resolve();
+  });
+  timer=setInterval(()=>{const rss=processRss(child.pid);if(rss>maxRss*MiB||rss+process.memoryUsage().rss>430*MiB||cgroupPressure()){tripped=true;child.kill('SIGKILL');}},40);timer.unref();
+ });
+}
+async function parseCad(input,ext,output,dir){
+ if(ext!=='dwg'&&ext!=='dxf')throw Error('Nieobsługiwany format CAD.');
+ if(process.memoryUsage().rss>150*MiB||cgroupPressure())throw Error('Serwer zajęty. Spróbuj ponownie później.');
+ let dxf=input;
+ if(ext==='dwg'){
+  dxf=path.join(dir,'converted.dxf');
+  await stage(['--max-old-space-size=80','--liftoff-only','--no-wasm-tier-up',path.join(__dirname,'cad-dwg-convert.cjs'),input,dxf],{timeout:18000,maxRss:260});
+ }
+ await stage(['--max-old-space-size=100',path.join(__dirname,'cad-parser.cjs'),dxf,'dxf',output],{timeout:18000,maxRss:330});
+}
 const multer=require('multer');
 const {byId,cables}=require('./public/cad/catalog');
 const cableMap=new Set(cables.map(c=>c.id));
@@ -71,8 +101,8 @@ function setupCadProjects(app,db,auth,adminOnly){
    dir=await fs.mkdtemp(path.join(os.tmpdir(),'marknet-cad-'));
    const input=path.join(dir,'drawing.'+ext),output=path.join(dir,'geometry.json');
    await fs.writeFile(input,file.buffer);
-   try{await exec(process.execPath,['--max-old-space-size=160',path.join(__dirname,'cad-parser.cjs'),input,ext,output],{timeout:25000,maxBuffer:1024*1024,windowsHide:true});}
-   catch(e){return error(res,422,'Nie udało się odczytać rzutu CAD. Spróbuj zapisać go jako tekstowy DXF lub uprościć rysunek.');}
+   try{await parseCad(input,ext,output,dir);}
+   catch(e){if(e.message==='Serwer zajęty. Spróbuj ponownie później.')return error(res,429,e.message);if(e.message==='Zbyt duże zużycie pamięci importu.')return error(res,422,'Rzut przekracza limit pamięci importu. Spróbuj zapisać go jako tekstowy DXF lub uprościć rysunek.');return error(res,422,'Nie udało się odczytać rzutu CAD. Spróbuj zapisać go jako tekstowy DXF lub uprościć rysunek.');}
    const stat=await fs.stat(output);if(stat.size>16*1024*1024)return error(res,422,'Rzut jest zbyt złożony.');
    const geometry=JSON.parse(await fs.readFile(output,'utf8'));
    const overlay={devices:[],routes:[],unitMeters:geometry.unitMeters};
@@ -97,4 +127,4 @@ function setupCadProjects(app,db,auth,adminOnly){
   res.json(row);
  }));
 }
-module.exports={setupCadProjects,migrateCadProjects,validate};
+module.exports={setupCadProjects,migrateCadProjects,validate,parseCad};

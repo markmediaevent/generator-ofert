@@ -10,6 +10,8 @@ for(const x of C.library)assert.ok(C.shapes[x.shape],x.id+' shape missing');
 for(const brand of ['MikroTik','Aruba/HPE','Hikvision','Dahua','ATTE'])assert.ok(C.library.filter(x=>x.brand===brand).length>=20);
 const p=geometry({header:{$INSUNITS:4},entities:[{type:'LINE',layer:'WALL',vertices:[{x:0,y:0},{x:1000,y:1000}]},{type:'CIRCLE',layer:'WALL',center:{x:500,y:500},radius:100},{type:'INSERT',name:'A',position:{x:200,y:400},rotation:90}],blocks:{A:{position:{x:0,y:0},entities:[{type:'LINE',vertices:[{x:0,y:0},{x:100,y:0}]}]}}});
 assert.equal(p.unitMeters,.001);assert.equal(p.primitives.length,3);assert.deepEqual(p.bounds,[0,0,1000,1000]);assert.ok(Math.abs(p.primitives[2].points[1][1]-500)<1e-7);
+const layers=geometry({tables:{layer:{layers:{HIDDEN:{visible:false},FROZEN:{frozen:true},ON:{visible:true}}}},entities:['HIDDEN','FROZEN','ON'].map(layer=>({type:'LINE',layer,vertices:[{x:0,y:0},{x:1,y:1}]}))});
+assert.deepEqual({...layers.layerDefaults},{HIDDEN:false,FROZEN:false,ON:true});
 const d={id:'a',symbol:'cam-bullet',x:200,y:400,angle:0,size:30,tag:'CAM-001'};
 const r={id:'b',cable:'UTP6',points:[[200,400],[1000,0]],from:'a',to:'missing'};
 const result=validate({devices:[d],routes:[r],unitMeters:.001});assert.equal(result.routes[0].to,'');assert.equal(result.routes[0].from,'a');assert.equal(result.devices[0].symbol,'cam-bullet');

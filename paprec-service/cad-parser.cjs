@@ -1,8 +1,7 @@
 'use strict';
 // Separate short-lived process for untrusted drawings. Output JSON only.
-// DWG conversion is provided by server-side LibreDWG (GPL-3.0).
+// A separate converter process handles DWG before this parser is started.
 const fs=require('node:fs');
-const path=require('node:path');
 const DxfParser=require('dxf-parser');
 const finite=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<1e12;
 const identity=[1,0,0,1,0,0];
@@ -78,20 +77,14 @@ function geometry(dxf){
  walk(dxf.entities,identity,0);
  if(!primitives.length||!finite(minX)||!finite(minY)||maxX-minX+maxY-minY<=0)throw Error('Rysunek nie zawiera obsługiwanej geometrii 2D.');
  const unit=Number(dxf.header?.['$INSUNITS']);
- return {primitives,bounds:[minX,minY,maxX,maxY],layers:[...layers].sort(),unitMeters:unitMeters[unit]||null,warnings:[...warnings],version:1};
+ const layerDefaults=Object.create(null);
+ for(const name of layers){const layer=dxf.tables?.layer?.layers?.[name];layerDefaults[name]=!(layer?.visible===false||layer?.frozen===true);}
+ return {primitives,bounds:[minX,minY,maxX,maxY],layers:[...layers].sort(),layerDefaults,unitMeters:unitMeters[unit]||null,warnings:[...warnings],version:1};
 }
 async function run(){
  const [filename,format,outfile]=process.argv.slice(2);
  let content=fs.readFileSync(filename);
- if(format==='dwg'){
-  if(!/^AC10\d\d/.test(content.subarray(0,6).toString('ascii')))throw Error('Plik nie ma poprawnego nagłówka DWG.');
-  const {LibreDwg}=await import('@mlightcad/libredwg-web');
-  const wasm=path.join(path.dirname(require.resolve('@mlightcad/libredwg-web')),'../wasm/');
-  const lib=await LibreDwg.create(wasm);
-  const bytes=lib.dwg_write_dxf(content.buffer.slice(content.byteOffset,content.byteOffset+content.byteLength));
-  if(!bytes||!bytes.byteLength||bytes.byteLength>48*1024*1024)throw Error('Konwersja DWG nie powiodła się lub przekracza limit.');
-  content=Buffer.from(bytes);
- }
+ if(format!=='dxf')throw Error('Parser przyjmuje wyłącznie DXF. DWG konwertuje oddzielny proces.');
  if(content.subarray(0,22).toString().startsWith('AutoCAD Binary DXF'))throw Error('Wgraj tekstowy plik DXF lub DWG.');
  const raw=content.toString('utf8');
  const dxf=new DxfParser().parseSync(raw);
