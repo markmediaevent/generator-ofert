@@ -41,6 +41,21 @@ async function exported(input,pageNumber,overlay){
   }
   label([d.x+f*10,d.y-f*16],d.tag||def.code,Math.max(4,f*8),col);
  }
+ if(overlay.includeLegend){
+  const rows=C.legendRows(overlay),perPage=24,black=rgb(.12,.16,.2),gray=rgb(.82,.85,.88);
+  for(let offset=0;offset<Math.max(1,rows.length);offset+=perPage){
+   const lp=result.addPage([842,595]);lp.drawText('LEGENDA PROJEKTU - MarkNet CAD',{x:30,y:558,size:18,font,color:black});
+   lp.drawText('Symbol       Kod                 Opis / model                                         Ilosc',{x:30,y:532,size:10,font,color:black});
+   for(const [i,row] of rows.slice(offset,offset+perPage).entries()){
+    const yy=510-i*19,col=colour(row.color),t=(x,y)=>({x:48+x*.56,y:yy-y*.56}),ln=(a,b)=>lp.drawLine({start:a,end:b,color:col,thickness:.8});
+    if(row.kind==='route')ln(t(-14,0),t(14,0));else for(const s of C.shapes[row.shape]){if(s.t==='l')ln(t(s.x1,s.y1),t(s.x2,s.y2));else if(s.t==='r'){const a=[t(s.x,s.y),t(s.x+s.w,s.y),t(s.x+s.w,s.y+s.h),t(s.x,s.y+s.h),t(s.x,s.y)];for(let j=1;j<a.length;j++)ln(a[j-1],a[j]);}else if(s.t==='p'){for(let j=2;j<s.p.length;j+=2)ln(t(s.p[j-2],s.p[j-1]),t(s.p[j],s.p[j+1]));}else if(s.t==='c')lp.drawCircle({...t(s.x,s.y),size:s.r*.56,borderColor:col,borderWidth:.8});}
+    let label=safeLabel(row.label);while(label.length&&font.widthOfTextAtSize(label,10)>600)label=label.slice(0,-1);if(label.length<safeLabel(row.label).length)label=label.slice(0,-3)+'...';
+    lp.drawText(safeLabel(row.code),{x:80,y:yy-3,size:10,font,color:black});lp.drawText(label,{x:180,y:yy-3,size:10,font,color:black});lp.drawText(String(row.count),{x:790,y:yy-3,size:10,font,color:black});lp.drawLine({start:{x:30,y:yy-9},end:{x:812,y:yy-9},color:gray,thickness:.4});
+   }
+   if(!rows.length)lp.drawText('Brak urzadzen i tras.',{x:30,y:500,size:11,font,color:black});
+   lp.drawText('Strona legendy '+(Math.floor(offset/perPage)+1)+' / '+Math.max(1,Math.ceil(rows.length/perPage)),{x:30,y:22,size:9,font,color:black});
+  }
+ }
  result.setTitle('MarkNet CAD – rzut z oznaczeniami');result.setCreator('MarkNet CAD');
  return result.save({useObjectStreams:true});
 }

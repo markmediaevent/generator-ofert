@@ -25,3 +25,8 @@ Nowy moduł w portalu, wyłącznie dla osobistego konta właściciela MarkNet. O
 - ATTE: https://www.atte.pl/pl/blog/Kodowanie-nazw-produktow-ATTE/18, https://www.atte.pl/Switche, https://www.atte.pl/Ekstendery_PoE
 
 - SATEL: https://www.satel.pl/sitemap_index.xml (product-sitemap.xml do product-sitemap11.xml; polskie strony produktowe).
+
+## Legenda i SSWiN
+- Nowe rozróżnialne symbole MarkNet (PIR, dualna, sufitowa, kurtyna, zbicie szyby, wibracje, sygnalizatory). Istniejące ID i oznaczenia zapisanych urządzeń pozostają bez zmian. Nie jest to normatywna biblioteka DWG.
+- Pola SSWiN: strefa, wejście, wysokość, typ linii, typ i długość przewodu, kąt i zasięg detektora. CSV zawiera nowe pola. Zasięgi umowne wymagają danych producenta.
+- Opcjonalna legenda z użytych symboli, modeli i tras, z licznością; podgląd w edytorze, ustawienie zapisane w nakładce, PDF/druk na osobnych stronach, DXF po prawej stronie rzutu. Oryginał pozostaje bez zmian. Legenda nie uwzględnia filtrów widoku.

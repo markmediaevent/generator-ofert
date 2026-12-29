@@ -51,7 +51,7 @@ function validate(data){
  const devices=data.devices.map(d=>{
   if(!d||!Object.hasOwn(byId,d.symbol)||!number(d.angle,-360,360)||!number(d.size,1e-8,1e10))throw Error('Niepoprawny symbol lub rozmiar.');
   const did=id(d.id);devIds.add(did);
-  return {id:did,symbol:d.symbol,x:coord(d.x),y:coord(d.y),angle:d.angle,size:d.size,tag:text(d.tag,80),brand:text(d.brand,80),model:text(d.model,160),ip:text(d.ip,80),serial:text(d.serial,100),port:text(d.port,100),rack:text(d.rack,100),notes:text(d.notes,400),fov:number(d.fov,0,360)?d.fov:0,range:number(d.range,0,100000)?d.range:0};
+  return {id:did,symbol:d.symbol,x:coord(d.x),y:coord(d.y),angle:d.angle,size:d.size,tag:text(d.tag,80),brand:text(d.brand,80),model:text(d.model,160),ip:text(d.ip,80),serial:text(d.serial,100),port:text(d.port,100),rack:text(d.rack,100),notes:text(d.notes,400),zone:text(d.zone,80),input:text(d.input,80),mountHeight:number(d.mountHeight,0,1000)?d.mountHeight:null,connection:['NC','NO','EOL','2EOL/NC','2EOL/NO','3EOL','BUS','RF'].includes(d.connection)?d.connection:'',wire:text(d.wire,100),wireLength:number(d.wireLength,0,100000)?d.wireLength:null,fov:number(d.fov,0,360)?d.fov:0,range:number(d.range,0,100000)?d.range:0};
  });
  const routes=data.routes.map(r=>{
   if(!r||!cableMap.has(r.cable)||!Array.isArray(r.points)||r.points.length<2||r.points.length>500)throw Error('Niepoprawna trasa.');
@@ -60,7 +60,7 @@ function validate(data){
   return {id:rid,cable:r.cable,points:r.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error('Niepoprawny punkt.');return [coord(p[0]),coord(p[1])];}),tag:text(r.tag,80),from:text(r.from,60),to:text(r.to,60),port:text(r.port,100),notes:text(r.notes,400)};
  });
  for(const r of routes){if(r.from&&!devIds.has(r.from))r.from='';if(r.to&&!devIds.has(r.to))r.to='';}
- return {devices,routes,unitMeters:number(data.unitMeters,1e-10,1e6)?data.unitMeters:null};
+ return {devices,routes,includeLegend:data.includeLegend===true,unitMeters:number(data.unitMeters,1e-10,1e6)?data.unitMeters:null};
 }
 // Bind the confirmed personal owner account once. No admin-wide access or
 // reassignment on later startups (even if a username is recreated).
