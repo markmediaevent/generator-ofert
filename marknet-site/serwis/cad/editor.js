@@ -5,7 +5,7 @@ const API_BASE=['marknet.com.pl','www.marknet.com.pl'].includes(location.hostnam
 const headers=()=>{const token=API_BASE?sessionStorage.getItem('marknet_serwis_access'):null;return token?{Authorization:'Bearer '+token}:{};};
 const routeColor=C.routeColor,cables=Object.fromEntries(C.cables.map(c=>[c.id,c])),category=Object.fromEntries(C.categories.map(c=>[c.id,c]));
 let project=null,overlay={devices:[],routes:[],unitMeters:null},selected=null,mode='select',chosen=null,activeRoute=null,hover=null,dirty=false,drag=null,undo=[],redo=[],saving=false,admin=false,viewport={x:0,y:0,scale:1},visible={},baseVisible={},list=[],orgs=[],requestId=0;
-let groupIds=new Set(),owner=false;
+let groupIds=new Set(),owner=false,pdfBaseSeq=0,pdfLoading=false;
 const canEdit=()=>!!project&&(owner||project.access_level==='edit');
 let measurePoints=[],basePaths=new Map(),baseText=[],focusBounds=null,calibrating=false;
 const pdfView=new window.MarkNetPdfView.View(()=>render(),status=>$('status').textContent=status);
@@ -58,7 +58,7 @@ async function api(url,options={}){
  return data;
 }
 function lockCad(message){
- admin=false;owner=false;if($('access-dialog').open)$('access-dialog').close();pdfView.close();project=null;overlay={devices:[],routes:[],unitMeters:null};resetSelection();dirty=false;undo=[];redo=[];basePaths.clear();baseText=[];focusBounds=null;requestId++;
+ admin=false;owner=false;pdfBaseSeq++;pdfLoading=false;if($('access-dialog').open)$('access-dialog').close();pdfView.close();project=null;overlay={devices:[],routes:[],unitMeters:null};resetSelection();dirty=false;undo=[];redo=[];basePaths.clear();baseText=[];focusBounds=null;requestId++;
  if($('import-dialog').open)$('import-dialog').close();
  document.body.classList.add('cad-locked');$('workspace').inert=true;document.querySelector('.top-tools').inert=true;
  $('projects').replaceChildren();$('new').disabled=true;$('save').disabled=true;
@@ -66,10 +66,11 @@ function lockCad(message){
  show($('auth-error'),true);$('auth-error').replaceChildren(make('span',message+' '),Object.assign(make('a','Wróć do panelu serwisu'),{href:'../'}));
 }
 function unlockCad(){admin=true;document.body.classList.remove('cad-locked');$('workspace').inert=false;document.querySelector('.top-tools').inert=false;show($('auth-error'),false);for(const k of ['new','empty-import','sample','access-open'])show($(k),owner);render();}
-function setMode(m){if(!canEdit()&&['place','route','legend-place'].includes(m)){status('Projekt tylko do podglądu.');return;}calibrating=false;mode=m;activeRoute=null;hover=null;measurePoints=[];chosen=m==='place'?chosen:null;for(const k of ['select','select-box','pan','route','area','measure'])$(k).classList.toggle('active',k===m);$('finish').disabled=true;canvas.style.cursor=m==='pan'?'grab':m==='select'?'default':'crosshair';renderLibrary();render();status(m==='route'?'Kliknij pierwszy punkt trasy.':m==='place'?'Kliknij rzut, aby wstawić symbol.':m==='area'?'Przeciągnij prostokąt przybliżenia.':m==='measure'?'Kliknij pierwszy punkt pomiaru.':m==='select-box'?'Przeciągnij ramkę zaznaczenia symboli. Ctrl/Shift dodaje do zaznaczenia.':m==='legend-place'?'Kliknij miejsce lewego górnego rogu legendy.':'Gotowy');}
+function setMode(m){if(!canEdit()&&['place','route','legend-place','mask-base'].includes(m)){status('Projekt tylko do podglądu.');return;}calibrating=false;mode=m;activeRoute=null;hover=null;measurePoints=[];chosen=m==='place'?chosen:null;for(const k of ['select','select-box','pan','route','area','measure'])$(k).classList.toggle('active',k===m);$('finish').disabled=true;canvas.style.cursor=m==='pan'?'grab':m==='select'?'default':'crosshair';renderLibrary();render();status(m==='route'?'Kliknij pierwszy punkt trasy.':m==='place'?'Kliknij rzut, aby wstawić symbol.':m==='area'?'Przeciągnij prostokąt przybliżenia.':m==='measure'?'Kliknij pierwszy punkt pomiaru.':m==='select-box'?'Przeciągnij ramkę zaznaczenia symboli. Ctrl/Shift dodaje do zaznaczenia.':m==='legend-place'?'Kliknij miejsce lewego górnego rogu legendy.':m==='mask-base'?'Obrysuj prostokątem tylko niechciany napis PDF.':'Gotowy');}
 function checkpoint(){undo.push(copy(overlay));if(undo.length>maxUndo)undo.shift();redo=[];dirty=true;buttons();}
 function buttons(){
  $('save').disabled=!admin||!canEdit()||project.demo||!dirty||saving;
+ const baseToggle=$('base-text');baseToggle.disabled=!project||saving||pdfLoading;baseToggle.textContent=overlay.hideBaseText===true?'Pokaż opisy podkładu':'Ukryj opisy podkładu';baseToggle.setAttribute('aria-pressed',String(overlay.hideBaseText===true));baseToggle.classList.toggle('active',overlay.hideBaseText===true);const maskButton=$('mask-base'),clearMask=$('mask-clear');show(maskButton,!!geom()?.pdf&&canEdit());show(clearMask,!!geom()?.pdf&&canEdit());maskButton.disabled=!project||saving||pdfLoading;maskButton.classList.toggle('active',mode==='mask-base');clearMask.disabled=saving||!(overlay.baseMasks||[]).length;
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
  $('orig').disabled=!project||!!project.demo;
  for(const k of ['dxf','csv','print','calibrate'])$(k).disabled=!project;
@@ -160,7 +161,8 @@ function drawDrawing(c,w,h,v=viewport,showSelection=true){
  c.save();c.translate(v.x,v.y);c.scale(v.scale,-v.scale);c.lineWidth=.85/v.scale;
  for(const [name,path] of basePaths)if(baseVisible[name]!==false)c.stroke(path);
  c.restore();
- for(const p of baseText){if(baseVisible[p.layer]===false)continue;const size=p.size*v.scale;if(size<3||size>800)continue;const [x,y]=s([p.x,p.y]);if(x<-w||x>w*1.5||y<-50||y>h+50)continue;c.font=clamp(size,3,200)+'px sans-serif';c.fillText(p.text,x,y);}
+ if(overlay.hideBaseText!==true)for(const p of baseText){if(baseVisible[p.layer]===false)continue;const size=p.size*v.scale;if(size<3||size>800)continue;const [x,y]=s([p.x,p.y]);if(x<-w||x>w*1.5||y<-50||y>h+50)continue;c.font=clamp(size,3,200)+'px sans-serif';c.fillText(p.text,x,y);}
+ if(geom().pdf){c.fillStyle='#fff';for(const m of overlay.baseMasks||[]){const [x,y]=s([m.x,m.y+m.height]);c.fillRect(x,y,m.width*v.scale,m.height*v.scale);}}
  for(const r of overlay.routes){
   const type=cables[r.cable];if(!type||visible[type.category]===false)continue;
   c.lineWidth=showSelection&&selected?.id===r.id?4:2.1;c.strokeStyle=routeColor(r);c.setLineDash(type.id.startsWith('TRAY')||type.id==='LADDER'?[7,3]:[]);
@@ -177,7 +179,7 @@ function drawDrawing(c,w,h,v=viewport,showSelection=true){
   c.font='600 '+clamp(11*size,9,20)+'px sans-serif';c.textAlign='center';c.fillStyle=def.color;const label=d.tag||def.code;c.fillText(label,x,y+size*14+10);c.textAlign='start';
  }
  drawPlacedLegend(c,v,showSelection);
- if(showSelection&&['area','selection'].includes(drag?.kind)&&drag.end){const [x,y]=drag.p,[xx,yy]=drag.end;c.strokeStyle='#1268ae';c.fillStyle='#1268ae20';c.fillRect(x,y,xx-x,yy-y);c.lineWidth=1;c.strokeRect(x,y,xx-x,yy-y);}
+ if(showSelection&&['area','selection','mask-base'].includes(drag?.kind)&&drag.end){const [x,y]=drag.p,[xx,yy]=drag.end;c.strokeStyle='#1268ae';c.fillStyle='#1268ae20';c.fillRect(x,y,xx-x,yy-y);c.lineWidth=1;c.strokeRect(x,y,xx-x,yy-y);}
  if(showSelection&&measurePoints.length){const a=s(measurePoints[0]),b=measurePoints[1]?s(measurePoints[1]):hover?s(hover):a;c.strokeStyle='#1268ae';c.lineWidth=2;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();}
  if(showSelection&&activeRoute){c.strokeStyle=routeColor(activeRoute);c.lineWidth=2;c.setLineDash([5,4]);c.beginPath();[...activeRoute.points,...(hover?[hover]:[])].forEach((p,i)=>{let [x,y]=s(p);if(i)c.lineTo(x,y);else c.moveTo(x,y);});c.stroke();c.setLineDash([]);}
 }
@@ -212,6 +214,7 @@ canvas.onpointerdown=e=>{
  if(e.button!==0)return;
  if(mode==='legend-place'){placeLegend(world(p));return;}
  if(mode==='select-box'){drag={kind:'selection',p,end:p,append:e.shiftKey||e.ctrlKey||e.metaKey};canvas.setPointerCapture(e.pointerId);return;}
+ if(mode==='mask-base'&&canEdit()&&geom()?.pdf){drag={kind:'mask-base',p,end:p};canvas.setPointerCapture(e.pointerId);return;}
  if(mode==='area'){drag={kind:'area',p,end:p};canvas.setPointerCapture(e.pointerId);return;}
  if(mode==='measure'){const q=snap(p).p;if(measurePoints.length===2)measurePoints=[];measurePoints.push(q);if(measurePoints.length===2){const [a,b]=measurePoints,d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(calibrating&&d>0){const input=prompt('Podaj rzeczywistą odległość między punktami w metrach, np. 5.20');const m=Number(String(input||'').replace(',','.'));if(Number.isFinite(m)&&m>0&&m/d>=1e-10&&m/d<=1e6){checkpoint();overlay.unitMeters=m/d;$('unit').value=overlay.unitMeters;renderProperties();status('Skalibrowano: '+m+' m.');}else status('Kalibracja anulowana.');calibrating=false;render();return;}status('Pomiar: '+(overlay.unitMeters?(d*overlay.unitMeters).toFixed(3)+' m':d.toFixed(2)+' j. CAD — ustaw skalę'));}else status('Kliknij drugi punkt.');render();return;}
  if(mode==='place'){addSymbol(world(p));return;}if(mode==='route'){addPoint(p);return;}
@@ -229,10 +232,10 @@ canvas.onpointermove=e=>{let p=eventPos(e);if(!project)return;const w=world(p);$
  else if(drag?.kind==='device'){let d=overlay.devices.find(x=>x.id===drag.id);if(!d)return;const dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];if(!drag.started&&Math.hypot(dx,dy)>3){checkpoint();drag.started=true;}if(drag.started){d.x=drag.orig[0]+dx/viewport.scale;d.y=drag.orig[1]-dy/viewport.scale;for(const r of overlay.routes){if(r.from===d.id)r.points[0]=[d.x,d.y];if(r.to===d.id)r.points[r.points.length-1]=[d.x,d.y];}render();}}
  else if(drag?.kind==='legend-resize'){const layout=C.legendDrawing(overlay),dx=p[0]-drag.p[0],dy=p[1]-drag.p[1],ratio=layout.height/layout.width;let width=drag.orig.width+(Math.abs(dx)>=Math.abs(dy)?dx:dy/ratio)/viewport.scale;if(geom().pdf){const b=geom().bounds;width=Math.min(width,b[2]-drag.orig.x,(drag.orig.y-b[1])/ratio);}width=clamp(width,1e-8,1e10);if(!drag.started&&Math.hypot(dx,dy)>3){checkpoint();drag.started=true;}if(drag.started){overlay.legendPlacement={...drag.orig,width};render();}}
  else if(drag?.kind==='legend'){const dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];const l=normalizeLegend({...drag.orig,x:drag.orig.x+dx/viewport.scale,y:drag.orig.y-dy/viewport.scale});if(l){if(!drag.started&&Math.hypot(dx,dy)>3){checkpoint();drag.started=true;}if(drag.started){overlay.legendPlacement=l;render();}}}
- else if(['area','selection'].includes(drag?.kind)){drag.end=p;render();}
+ else if(['area','selection','mask-base'].includes(drag?.kind)){drag.end=p;render();}
  else if((mode==='route'&&activeRoute)||(mode==='measure'&&measurePoints.length===1)){hover=snap(p).p;render();}
 };
-canvas.onpointerup=()=>{let a=drag;drag=null;if(a?.kind==='selection'){const p=world(a.p),q=world(a.end);const chosen=overlay.devices.filter(d=>visible[C.byId[d.symbol]?.category]!==false&&d.x>=Math.min(p[0],q[0])&&d.x<=Math.max(p[0],q[0])&&d.y>=Math.min(p[1],q[1])&&d.y<=Math.max(p[1],q[1]));const prev=a.append?chosenDevices().map(d=>d.id):[];resetSelection();groupIds=new Set([...prev,...chosen.map(d=>d.id)]);setMode('select');renderProperties();render();status('Zaznaczono '+groupIds.size+' symboli.');return;}if(['legend','legend-resize'].includes(a?.kind)){renderProperties();render();return;}if(a?.kind==='area'&&a.end&&Math.abs(a.p[0]-a.end[0])>8&&Math.abs(a.p[1]-a.end[1])>8){const p=world(a.p),q=world(a.end);fitBounds([Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[0],q[0]),Math.max(p[1],q[1])]);}else if(a?.kind==='area')render();};canvas.onpointercancel=()=>{drag=null;render();};
+canvas.onpointerup=()=>{let a=drag;drag=null;if(a?.kind==='mask-base'){if(canEdit()&&geom()?.pdf&&a.end&&Math.abs(a.p[0]-a.end[0])>3&&Math.abs(a.p[1]-a.end[1])>3){const p=world(a.p),q=world(a.end),b=geom().bounds,x=clamp(Math.min(p[0],q[0]),b[0],b[2]),y=clamp(Math.min(p[1],q[1]),b[1],b[3]),right=clamp(Math.max(p[0],q[0]),b[0],b[2]),top=clamp(Math.max(p[1],q[1]),b[1],b[3]);if(right-x>=1e-8&&top-y>=1e-8){if((overlay.baseMasks||[]).length>=500){status('Limit 500 zasłon PDF.');render();return;}checkpoint();(overlay.baseMasks||=[]).push({x,y,width:right-x,height:top-y});status('Zasłonięto fragment PDF. Ctrl+Z cofa ostatnią zasłonę.');}}render();return;}if(a?.kind==='selection'){const p=world(a.p),q=world(a.end);const chosen=overlay.devices.filter(d=>visible[C.byId[d.symbol]?.category]!==false&&d.x>=Math.min(p[0],q[0])&&d.x<=Math.max(p[0],q[0])&&d.y>=Math.min(p[1],q[1])&&d.y<=Math.max(p[1],q[1]));const prev=a.append?chosenDevices().map(d=>d.id):[];resetSelection();groupIds=new Set([...prev,...chosen.map(d=>d.id)]);setMode('select');renderProperties();render();status('Zaznaczono '+groupIds.size+' symboli.');return;}if(['legend','legend-resize'].includes(a?.kind)){renderProperties();render();return;}if(a?.kind==='area'&&a.end&&Math.abs(a.p[0]-a.end[0])>8&&Math.abs(a.p[1]-a.end[1])>8){const p=world(a.p),q=world(a.end);fitBounds([Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[0],q[0]),Math.max(p[1],q[1])]);}else if(a?.kind==='area')render();};canvas.onpointercancel=()=>{drag=null;render();};
 canvas.oncontextmenu=e=>e.preventDefault();canvas.ondblclick=()=>{if(mode==='route')finish();};
 canvas.addEventListener('wheel',e=>{if(project){e.preventDefault();zoom(e.deltaY<0?1.18:1/1.18,eventPos(e));}},{passive:false});
 function inputField(parent,label,value,onChange,{type='text',min,max,step}={}){
@@ -267,16 +270,31 @@ function renderPropertiesInner(){
  const del=make('button','Usuń element','danger');del.onclick=remove; p.append(del);
 }
 function remove(){if(!canEdit())return;if(groupIds.size){status('Aby usunąć symbol, wybierz go pojedynczo.');return;}if(selected?.type==='legend'&&!saving){checkpoint();overlay.includeLegend=false;overlay.legendPlacement=null;resetSelection();renderProperties();render();return;}const obj=selectedObject();if(!obj||saving)return;checkpoint();if(selected.type==='device'){overlay.devices=overlay.devices.filter(d=>d.id!==obj.id);for(const r of overlay.routes){if(r.from===obj.id)r.from='';if(r.to===obj.id)r.to='';}}else overlay.routes=overlay.routes.filter(d=>d.id!==obj.id);selected=null;renderProperties();render();}
-function applyUndo(direction){if(!canEdit())return;const from=direction<0?undo:redo,to=direction<0?redo:undo;if(!from.length||saving)return;to.push(copy(overlay));overlay=from.pop();dirty=true;resetSelection();$('unit').value=overlay.unitMeters??'';renderProperties();render();}
+function applyUndo(direction){if(!canEdit())return;const from=direction<0?undo:redo,to=direction<0?redo:undo;if(!from.length||saving)return;const oldHide=overlay.hideBaseText===true;to.push(copy(overlay));overlay=from.pop();dirty=true;if(geom()?.pdf&&oldHide!==(overlay.hideBaseText===true))loadPdfBase(project);resetSelection();$('unit').value=overlay.unitMeters??'';renderProperties();render();}
 function openProject(p){
- pdfView.close();
+ pdfBaseSeq++;pdfLoading=false;pdfView.close();
  project=p;overlay=copy(p.overlay);visible={};baseVisible=Object.assign(Object.create(null),p.geometry.layerDefaults||{});cacheBase();$('base-search').value='';undo=[];redo=[];activeRoute=null;resetSelection();dirty=false;
  $('project-name').textContent=p.name;$('project-details').textContent=[p.organization_name,p.building,p.floor,p.filename,p.geometry.pdf?'Strona '+p.geometry.pdf.page+'/'+p.geometry.pdf.count:'',owner?'Właściciel':p.access_level==='edit'?'Edycja':'Tylko podgląd'].filter(Boolean).join(' · ');
  $('unit').value=overlay.unitMeters??'';show($('empty'),false);
  $('warnings').replaceChildren();if(p.geometry.warnings.length){$('warnings').append(make('strong','Uwaga: podgląd uproszczony'),...p.geometry.warnings.slice(0,20).map(w=>make('div',w)));}
  renderLayers();renderProperties();setMode('select');requestAnimationFrame(fitMain);
 }
-async function load(id){let seq=++requestId;status('Otwieranie rzutu…');const p=await api('/api/admin/cad/projects/'+encodeURIComponent(id));if(seq!==requestId)return;openProject(p);if(p.geometry.pdf){status('Odczyt podkładu PDF…');try{const r=await fetch(API_BASE+'/api/admin/cad/projects/'+encodeURIComponent(id)+'/original',{credentials:API_BASE?'omit':'same-origin',headers:headers()});if(r.status===401||r.status===403)lockCad('Brak dostępu do modułu CAD.');if(!r.ok)throw Error('Nie udało się pobrać podkładu PDF.');const data=await r.arrayBuffer();if(seq!==requestId)return;const ok=await pdfView.open(data,p.geometry.pdf);if(ok&&seq===requestId){render();status('PDF · strona '+p.geometry.pdf.page+'/'+p.geometry.pdf.count+' · kliknij Kalibruj skalę przed pomiarem.');}}catch(e){if(seq===requestId){status('Błąd PDF: '+e.message);}}}}
+async function loadPdfBase(p){
+ const seq=++pdfBaseSeq,clean=overlay.hideBaseText===true;pdfLoading=true;pdfView.close();render();status(clean?'Ukrywanie tekstu podkładu PDF…':'Odczyt podkładu PDF…');
+ try{
+  const path='/api/admin/cad/projects/'+encodeURIComponent(p.id)+(clean?'/clean-base':'/original');
+  const r=await fetch(API_BASE+path,{credentials:API_BASE?'omit':'same-origin',headers:headers()});
+  if(seq!==pdfBaseSeq||project!==p)return;
+  if(r.status===401||r.status===403){lockCad('Brak dostępu do modułu CAD.');return;}
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'Nie udało się pobrać podkładu PDF.');}
+  const removed=Number(r.headers.get('X-CAD-Text-Removed')||0),skipped=Number(r.headers.get('X-CAD-Text-Skipped')||0);
+  const data=await r.arrayBuffer();if(seq!==pdfBaseSeq||project!==p)return;
+  const ok=await pdfView.open(data,clean?{...p.geometry.pdf,page:1}:p.geometry.pdf);
+  if(ok&&seq===pdfBaseSeq&&project===p){render();status(clean?(removed?'Ukryto tekst podkładu ('+removed+' operacji).':'Nie znaleziono edytowalnego tekstu – możliwy skan lub tekst wektorowy.')+(skipped?' Niektóre fragmenty pozostawiono bez zmian.':''):'PDF · strona '+p.geometry.pdf.page+'/'+p.geometry.pdf.count);}
+ }catch(e){if(seq===pdfBaseSeq&&project===p)status('Błąd PDF: '+e.message+' · przełącz widoczność opisów, aby ponowić.');}
+ finally{if(seq===pdfBaseSeq){pdfLoading=false;buttons();}}
+}
+async function load(id){let seq=++requestId;status('Otwieranie rzutu…');const p=await api('/api/admin/cad/projects/'+encodeURIComponent(id));if(seq!==requestId)return;openProject(p);if(p.geometry.pdf)await loadPdfBase(p);}
 
 async function refresh(){list=(await api('/api/admin/cad/projects')).projects;$('projects').replaceChildren();option($('projects'),'','Wybierz projekt');for(const p of list)option($('projects'),p.id,p.organization_name+' · '+p.name+(p.floor?' · '+p.floor:'')+(owner?'':p.access_level==='edit'?' · edycja':' · podgląd'));if(project&&!project.demo)$('projects').value=project.id;}
 async function newProject(){if(!owner){status('Zaloguj się jako administrator.');return;}if(!warnUnsaved())return;try{orgs=(await api('/api/admin/cad/organizations')).organizations;$('org').replaceChildren();option($('org'),'','Wybierz klienta');for(const o of orgs)option($('org'),o.id,o.name);$('import-status').textContent='';$('import-dialog').showModal();}catch(e){status(e.message);}}
@@ -303,7 +321,7 @@ function exportDxf(withBase){
  if(overlay.includeLegend)group(0,'LAYER',2,'MARKNET_LEGENDA',70,0,62,7,6,'CONTINUOUS');
  for(const cat of C.categories)group(0,'LAYER',2,layer(cat.id),70,0,62,aci[cat.id]||7,6,'CONTINUOUS');
  group(0,'ENDTAB',0,'ENDSEC',0,'SECTION',2,'ENTITIES');
- if(withBase)for(const p of geom().primitives){if(p.kind==='line')poly(p.points,'MARKNET_BASE_SIMPLIFIED');else text([p.x,p.y],p.text,p.size,'MARKNET_BASE_SIMPLIFIED');}
+ if(withBase)for(const p of geom().primitives){if(p.kind==='line')poly(p.points,'MARKNET_BASE_SIMPLIFIED');else if(overlay.hideBaseText!==true)text([p.x,p.y],p.text,p.size,'MARKNET_BASE_SIMPLIFIED');}
  for(const r of overlay.routes){const l=routeLayer(r),col=routeColor(r);poly(r.points,l,false,col);text(r.points[0],r.tag+' '+cables[r.cable].label,Math.max(geom().bounds[2]-geom().bounds[0],geom().bounds[3]-geom().bounds[1])/180,l,col);}
  for(const d of overlay.devices){const def=C.byId[d.symbol],l=layer(def.category),f=d.size/24,a=d.angle*Math.PI/180,transform=(x,y)=>[d.x+f*(x*Math.cos(a)+y*Math.sin(a)),d.y+f*(x*Math.sin(a)-y*Math.cos(a))];for(const p of C.shapes[def.shape]){
   if(p.t==='l')line(transform(p.x1,p.y1),transform(p.x2,p.y2),l);
@@ -333,6 +351,8 @@ function legendTable(){
  }
  if(!rows.length){const tr=make('tr'),td=make('td','Brak urządzeń i tras');td.colSpan=4;tr.append(td);body.append(tr);}return table;
 }
+$('mask-base').onclick=()=>{if(canEdit()&&geom()?.pdf&&!pdfLoading)setMode(mode==='mask-base'?'select':'mask-base');};$('mask-clear').onclick=()=>{if(canEdit()&&(overlay.baseMasks||[]).length&&confirm('Przywrócić wszystkie ręcznie zasłonięte fragmenty PDF?')){checkpoint();overlay.baseMasks=[];render();status('Przywrócono wszystkie fragmenty PDF.');}};
+$('base-text').onclick=()=>{if(!project||saving||pdfLoading)return;if(canEdit())checkpoint();overlay.hideBaseText=overlay.hideBaseText!==true;if(geom().pdf)loadPdfBase(project);else{render();status(overlay.hideBaseText?'Ukryto teksty oryginalnego rzutu.':'Przywrócono teksty oryginalnego rzutu.');}};
 $('include-legend').onchange=()=>{if(project&&!saving){const checked=$('include-legend').checked;checkpoint();overlay.includeLegend=checked;if(!checked&&selected?.type==='legend'){resetSelection();renderProperties();}render();}};
 $('place-legend').onclick=()=>{if(project&&!saving)setMode('legend-place');};$('legend-width').onchange=()=>setLegendWidth($('legend-width').valueAsNumber);$('legend-smaller').onclick=()=>setLegendWidth(overlay.legendPlacement.width*.8);$('legend-larger').onclick=()=>setLegendWidth(overlay.legendPlacement.width*1.25);$('legend-separate').onclick=()=>{if(!project||saving||!overlay.legendPlacement)return;checkpoint();overlay.legendPlacement=null;resetSelection();renderProperties();render();status('Legenda zostanie dołączona oddzielnie.');};
 $('preview-legend').onclick=()=>{if(project){$('legend-preview').replaceChildren(legendTable());$('legend-dialog').showModal();}};
@@ -374,7 +394,7 @@ $('import-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarge
 $('projects').onchange=async e=>{const val=e.target.value;if(!val)return;if(!warnUnsaved()){e.target.value=project&&!project.demo?project.id:'';return;}try{await load(val);}catch(e){status(e.message);}};
 $('save').onclick=save;$('select').onclick=()=>setMode('select');$('select-box').onclick=()=>{if(project)setMode('select-box');};$('select-all').onclick=selectAll;$('clear-selection').onclick=()=>{resetSelection();setMode('select');renderProperties();render();};$('pan').onclick=()=>setMode('pan');$('route').onclick=()=>{if(project)setMode('route');};$('finish').onclick=finish;$('undo').onclick=()=>applyUndo(-1);$('redo').onclick=()=>applyUndo(1);$('fit').onclick=fit;$('fit-main').onclick=fitMain;$('area').onclick=()=>{if(project)setMode('area');};$('measure').onclick=()=>{if(project)setMode('measure');};$('base-search').oninput=renderBaseLayers;$('base-all').onclick=()=>bulkLayers(true);$('base-none').onclick=()=>bulkLayers(false);$('base-reset').onclick=()=>{if(project){baseVisible=Object.assign(Object.create(null),geom().layerDefaults||{});renderBaseLayers();render();}};$('zoom-in').onclick=()=>zoom(1.25);$('zoom-out').onclick=()=>zoom(.8);$('search').oninput=renderLibrary;$('category').onchange=$('brand').onchange=renderLibrary;
 $('unit').onchange=()=>{if(!project)return;const v=Number($('unit').value);update(overlay,'unitMeters',v>=1e-10&&v<=1e6?v:null);renderProperties();};
-$('orig').onclick=async()=>{if(!project||project.demo)return;try{const r=await fetch(API_BASE+'/api/admin/cad/projects/'+project.id+'/original',{credentials:API_BASE?'omit':'same-origin',headers:headers()});if(r.status===401||r.status===403)lockCad('Brak dostępu do modułu CAD.');if(!r.ok)throw Error('Nie udało się pobrać oryginału.');download(project.filename,await r.blob(),'application/octet-stream');}catch(e){status(e.message);}};$('dxf').onclick=()=>exportDxf(false);$('full-dxf').onclick=()=>exportDxf(true);$('csv').onclick=csv;$('print').onclick=print;
+$('orig').onclick=async()=>{if(!project||project.demo)return;try{const r=await fetch(API_BASE+'/api/admin/cad/projects/'+project.id+'/original',{credentials:API_BASE?'omit':'same-origin',headers:headers()});if(r.status===401||r.status===403)lockCad('Brak dostępu do modułu CAD.');if(!r.ok)throw Error('Nie udało się pobrać oryginału.');download(project.filename,await r.blob(),'application/octet-stream');}catch(e){status(e.message);}};$('dxf').onclick=()=>exportDxf(false);$('full-dxf').onclick=()=>exportDxf(true);$('csv').onclick=csv;$('print').onclick=()=>{if(pdfLoading){status('Poczekaj na podkład PDF.');return;}print();};
 document.addEventListener('keydown',e=>{if(!admin)return;if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||$('import-dialog').open||$('access-dialog').open)return;if(e.key==='Escape'){resetSelection();setMode('select');renderProperties();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'&&project){e.preventDefault();selectAll();}else if(e.key==='Enter'&&mode==='route')finish();else if(e.key==='Delete')remove();else if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();applyUndo(e.shiftKey?1:-1);}else if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();save();}});
 for(const c of C.categories)option($('category'),c.id,c.name);
 for(const b of [...new Set(C.library.map(x=>x.brand).filter(Boolean))].sort())option($('brand'),b,b);
