@@ -31,7 +31,7 @@ function clear(el){el.replaceChildren();}
 function option(select,label,value=label){const el=node('option','',label);el.value=value;select.append(el);}
 function modal(id){show(id,true);}
 function closeModal(id){show(id,false);}
-const adminSectionIds=['admin-reports','admin-push','admin-status','admin-users','admin-organizations','admin-archive','admin-login-history'];
+const adminSectionIds=['cad-open','admin-reports','admin-push','admin-status','admin-users','admin-organizations','admin-archive','admin-login-history'];
 function restrictAdminSections(isAdmin){
  for(const id of adminSectionIds){
   const el=$(id);show(id,isAdmin);el.inert=!isAdmin;
