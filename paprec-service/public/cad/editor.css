@@ -9,3 +9,5 @@
 .legend-scale{display:flex;gap:6px}.legend-scale>*{flex:1}.legend-settings input[type=number]{width:100%}.group-size{display:grid;gap:5px}.group-size button{width:100%}.tools button.active{outline:2px solid #1976c9;outline-offset:-2px}
 
 .route-color-field{display:flex;align-items:end;gap:6px}.route-color-field label{flex:1;min-width:0;margin:6px 0}.route-color-field button{font-size:11px;margin:6px 0;white-space:nowrap}input[type=color]{height:38px;min-width:50px;padding:3px;cursor:pointer}.color-preview{font-size:11px;color:var(--muted);margin:0 0 7px;font-variant-numeric:tabular-nums}
+
+#access-dialog{width:min(780px,94vw);max-height:85vh;overflow:auto}#access-projects{max-height:48vh;overflow:auto;margin:12px 0}.access-row{display:grid;grid-template-columns:minmax(0,1fr) 145px auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #54617355}.access-row span{overflow-wrap:anywhere}@media(max-width:600px){.access-row{grid-template-columns:1fr auto}.access-row span{grid-column:1/-1}}

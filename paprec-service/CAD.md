@@ -38,3 +38,6 @@ Nowy moduł w portalu, wyłącznie dla osobistego konta właściciela MarkNet. O
 ## Własne kolory tras
 - Wybór RGB przed rysowaniem trasy i dla zaznaczonej trasy; przywracanie domyślnego koloru typu przewodu, undo/redo dla zapisanych zmian. Stare projekty bez pola color zachowują domyślną kolorystykę.
 - Kolor jest zapisywany w nakładce, PDF/druk, CSV (HEX) i DXF AC1018 (kolor True Color na encji linii/etykiety). Legenda rozróżnia trasę według typu i koloru; jej pozycja pozostaje bez zmian.
+
+### Udostępnianie projektów
+Właściciel (`marknet`, powiązany z niezmiennym ID konta) nadaje dostęp w »Dostęp do CAD«. Domyślnie brak uprawnień. Każdy projekt: brak / podgląd (w tym pobranie dokumentacji) / edycja (także zapis). Cofnięcie dostępu do modułu usuwa wszystkie przydziały danego użytkownika. Import i zarządzanie pozostają wyłącznie dla właściciela. Uprawnienia są sprawdzane przez API, a zapis dodatkowo wymaga aktualnego przydziału `edit`.
