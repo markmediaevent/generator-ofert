@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check tenancy.js && node --check notifications.js && node --check service-protocol.js && node --check public/app.js && node --check public/management.js && node --check public/sw.js && node --check invitations.js && node --check work-calendar-reports.js && node --check public/calendar.js && node --check public/calendar-report.js && node --check work-calendar.js && node --check login-history.js && node tests/admin-audit-access.test.js"
+    "check": "node --check server.js && node --check tenancy.js && node --check notifications.js && node --check service-protocol.js && node --check public/app.js && node --check public/management.js && node --check public/sw.js && node --check invitations.js && node --check work-calendar-reports.js && node --check public/calendar.js && node --check public/calendar-report.js && node --check work-calendar.js && node --check login-history.js && node tests/admin-audit-access.test.js && node --check cad-dwg-convert.cjs && node --check cad-parser.cjs && node --check cad-projects.js && node --check public/cad/catalog.js && node --check public/cad/editor.js && node tests/cad.test.js && node tests/cad-api.test.js"
   },
   "engines": {
     "node": ">=20"
@@ -19,6 +19,8 @@
     "multer": "^2.0.2",
     "nodemailer": "^7.0.10",
     "web-push": "^3.6.7",
-    "sharp": "^0.34.4"
+    "sharp": "^0.34.4",
+    "@mlightcad/libredwg-web": "0.10.3",
+    "dxf-parser": "1.1.2"
   }
 }
