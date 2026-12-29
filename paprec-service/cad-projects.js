@@ -61,7 +61,26 @@ function validate(data){
  for(const r of routes){if(r.from&&!devIds.has(r.from))r.from='';if(r.to&&!devIds.has(r.to))r.to='';}
  return {devices,routes,unitMeters:number(data.unitMeters,1e-10,1e6)?data.unitMeters:null};
 }
+// Bind the confirmed personal owner account once. No admin-wide access or
+// reassignment on later startups (even if a username is recreated).
+const CAD_OWNER_LOGIN='marknet';
+let cadOwnerId=null;
+function canUseCad(user){return cadOwnerId!==null&&user?.role==='admin'&&user.username===CAD_OWNER_LOGIN&&String(user.id)===cadOwnerId;}
+function cadOwnerOnly(req,res,next){if(!canUseCad(req.user))return res.status(403).json({error:'Moduł CAD jest dostępny wyłącznie dla właściciela MarkNet.'});next();}
+async function migrateCadOwner(db){
+ await db.query(`CREATE TABLE IF NOT EXISTS cad_owner_access (
+ singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK (singleton), user_id BIGINT NOT NULL REFERENCES users(id)
+ )`);
+ await db.query(`INSERT INTO cad_owner_access (singleton,user_id)
+ SELECT true,id FROM users WHERE username=$1 AND role='admin' AND is_active=true AND deleted_at IS NULL
+ ON CONFLICT (singleton) DO NOTHING`,[CAD_OWNER_LOGIN]);
+ const result=await db.query(`SELECT a.user_id FROM cad_owner_access a JOIN users u ON u.id=a.user_id
+ WHERE a.singleton=true AND u.username=$1 AND u.role='admin' AND u.is_active=true AND u.deleted_at IS NULL`,[CAD_OWNER_LOGIN]);
+ cadOwnerId=result.rows.length===1?String(result.rows[0].user_id):null;
+ console.log('CAD owner access:',cadOwnerId!==null?'configured':'disabled (owner unavailable)');
+}
 async function migrateCadProjects(db){
+ await migrateCadOwner(db);
  await db.query(`CREATE TABLE IF NOT EXISTS cad_projects (
  id BIGSERIAL PRIMARY KEY, organization_id BIGINT NOT NULL REFERENCES organizations(id),
  name TEXT NOT NULL, building TEXT NOT NULL DEFAULT '', floor TEXT NOT NULL DEFAULT '',
@@ -82,14 +101,14 @@ function setupCadProjects(app,db,auth,adminOnly){
  const fileUpload=(req,res,next)=>upload.single('drawing')(req,res,e=>e?error(res,400,'Wybierz jeden plik DWG lub DXF do 12 MB.'):next());
  const overlayUpload=(req,res,next)=>form.none()(req,res,e=>e?error(res,400,'Zbyt duży lub niepoprawny projekt.'):next());
  const p='/api/admin/cad';
- app.get(p+'/projects',auth,adminOnly,route(async(req,res)=>{
+ app.get(p+'/projects',auth,adminOnly,cadOwnerOnly,route(async(req,res)=>{
   const rows=(await db.query('SELECT c.id,c.organization_id,o.name AS organization_name,c.name,c.building,c.floor,c.filename,c.format,c.revision,c.updated_at FROM cad_projects c JOIN organizations o ON o.id=c.organization_id ORDER BY c.updated_at DESC LIMIT 500')).rows;
   res.json({projects:rows});
  }));
- app.get(p+'/organizations',auth,adminOnly,route(async(req,res)=>{
+ app.get(p+'/organizations',auth,adminOnly,cadOwnerOnly,route(async(req,res)=>{
   const rows=(await db.query('SELECT id,name FROM organizations WHERE is_active=true ORDER BY name')).rows;res.json({organizations:rows});
  }));
- app.post(p+'/projects',auth,adminOnly,fileUpload,route(async(req,res)=>{
+ app.post(p+'/projects',auth,adminOnly,cadOwnerOnly,fileUpload,route(async(req,res)=>{
   const file=req.file,name=text(req.body.name,150),building=text(req.body.building,120),floor=text(req.body.floor,70),organization=String(req.body.organization||'');
   if(!file||!name||!safeId(organization))return error(res,400,'Wybierz klienta, nazwę projektu i plik CAD.');
   const ext=path.extname(file.originalname).toLowerCase().slice(1);
@@ -110,16 +129,16 @@ function setupCadProjects(app,db,auth,adminOnly){
    res.status(201).json(row);
   }finally{try{if(dir)await fs.rm(dir,{recursive:true,force:true});}finally{parsing=false;}}
  }));
- app.get(p+'/projects/:id',auth,adminOnly,mid,route(async(req,res)=>{
+ app.get(p+'/projects/:id',auth,adminOnly,cadOwnerOnly,mid,route(async(req,res)=>{
   const row=(await db.query('SELECT c.id,c.organization_id,o.name AS organization_name,c.name,c.building,c.floor,c.filename,c.format,c.revision,c.geometry,c.overlay,c.updated_at FROM cad_projects c JOIN organizations o ON o.id=c.organization_id WHERE c.id=$1',[req.params.id])).rows[0];
   if(!row)return error(res,404,'Projekt nie istnieje.');res.json(row);
  }));
- app.get(p+'/projects/:id/original',auth,adminOnly,mid,route(async(req,res)=>{
+ app.get(p+'/projects/:id/original',auth,adminOnly,cadOwnerOnly,mid,route(async(req,res)=>{
   const row=(await db.query('SELECT filename,original FROM cad_projects WHERE id=$1',[req.params.id])).rows[0];
   if(!row)return error(res,404,'Projekt nie istnieje.');
   res.set('X-Content-Type-Options','nosniff');res.type('application/octet-stream');res.attachment(row.filename);res.send(row.original);
  }));
- app.post(p+'/projects/:id/save',auth,adminOnly,mid,overlayUpload,route(async(req,res)=>{
+ app.post(p+'/projects/:id/save',auth,adminOnly,cadOwnerOnly,mid,overlayUpload,route(async(req,res)=>{
   const revision=Number(req.body.revision);if(!Number.isSafeInteger(revision)||revision<1)return error(res,400,'Niepoprawna wersja projektu.');
   let overlay;try{overlay=validate(JSON.parse(req.body.overlay));}catch(e){return error(res,400,'Niepoprawne dane projektu: '+text(e.message,200));}
   const row=(await db.query('UPDATE cad_projects SET overlay=$1,revision=revision+1,updated_by=$2,updated_at=now() WHERE id=$3 AND revision=$4 RETURNING revision,updated_at',[JSON.stringify(overlay),req.user.id,req.params.id,revision])).rows[0];
@@ -127,4 +146,4 @@ function setupCadProjects(app,db,auth,adminOnly){
   res.json(row);
  }));
 }
-module.exports={setupCadProjects,migrateCadProjects,validate,parseCad};
+module.exports={setupCadProjects,migrateCadProjects,migrateCadOwner,canUseCad,cadOwnerOnly,validate,parseCad};

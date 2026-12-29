@@ -21,11 +21,20 @@ function warnUnsaved(){return !dirty||confirm('Projekt ma niezapisane zmiany. Op
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 async function api(url,options={}){
  const response=await fetch(API_BASE+url,{credentials:API_BASE?'omit':'same-origin',...options,headers:{...headers(),...(options.headers||{})}});
- if(response.status===401||response.status===403){admin=false;show($('auth-error'),true);$('auth-error').replaceChildren(make('span','Zaloguj się jako administrator MarkNet w panelu serwisu. '),Object.assign(make('a','Przejdź do logowania'),{href:'../'}));$('new').disabled=true;$('save').disabled=true;}
+ if(response.status===401||response.status===403)lockCad('Moduł CAD dostępny wyłącznie dla właściciela MarkNet. ');
  let data={};try{data=await response.json();}catch{}
  if(!response.ok)throw Error(data.error||'Błąd serwera ('+response.status+').');
  return data;
 }
+function lockCad(message){
+ admin=false;project=null;overlay={devices:[],routes:[],unitMeters:null};selected=null;dirty=false;undo=[];redo=[];basePaths.clear();baseText=[];focusBounds=null;requestId++;
+ if($('import-dialog').open)$('import-dialog').close();
+ document.body.classList.add('cad-locked');$('workspace').inert=true;document.querySelector('.top-tools').inert=true;
+ $('projects').replaceChildren();$('new').disabled=true;$('save').disabled=true;
+ $('print-image').removeAttribute('src');$('print-legend').replaceChildren();
+ show($('auth-error'),true);$('auth-error').replaceChildren(make('span',message+' '),Object.assign(make('a','Wróć do panelu serwisu'),{href:'../'}));
+}
+function unlockCad(){admin=true;document.body.classList.remove('cad-locked');$('workspace').inert=false;document.querySelector('.top-tools').inert=false;show($('auth-error'),false);$('new').disabled=false;render();}
 function setMode(m){mode=m;activeRoute=null;hover=null;measurePoints=[];chosen=m==='place'?chosen:null;for(const k of ['select','pan','route','area','measure'])$(k).classList.toggle('active',k===m);$('finish').disabled=true;canvas.style.cursor=m==='pan'?'grab':m==='select'?'default':'crosshair';renderLibrary();render();status(m==='route'?'Kliknij pierwszy punkt trasy.':m==='place'?'Kliknij rzut, aby wstawić symbol.':m==='area'?'Przeciągnij prostokąt przybliżenia.':m==='measure'?'Kliknij pierwszy punkt pomiaru.':'Gotowy');}
 function checkpoint(){undo.push(copy(overlay));if(undo.length>maxUndo)undo.shift();redo=[];dirty=true;buttons();}
 function buttons(){
@@ -234,7 +243,7 @@ function csv(){const dev=id=>overlay.devices.find(d=>d.id===id)?.tag||'';const s
  download(filename()+'_zestawienie.csv','\uFEFF'+rows.map(r=>r.map(sanitize).join(';')).join('\r\n'),'text/csv;charset=utf-8');}
 function print(){if(!project)return;const b=geom().bounds,w=2200,h=1450,v={scale:Math.min((w-110)/Math.max(b[2]-b[0],1e-8),(h-110)/Math.max(b[3]-b[1],1e-8))};v.x=w/2-(b[0]+b[2])/2*v.scale;v.y=h/2+(b[1]+b[3])/2*v.scale;let cn=make('canvas');cn.width=w;cn.height=h;drawDrawing(cn.getContext('2d'),w,h,v,false);$('print-title').textContent='MarkNet · '+project.name+' · '+(project.floor||'');$('print-image').src=cn.toDataURL();const p=$('print-legend');p.replaceChildren(make('h2','Legenda / urządzenia i trasy'));for(const d of overlay.devices)p.append(make('p',d.tag+' — '+C.byId[d.symbol].label+(d.model?' / '+d.model:'')));for(const r of overlay.routes)p.append(make('p',r.tag+' — '+cables[r.cable].label+' · '+routeLen(r)));if(geom().warnings.length)p.append(make('p','Uwaga: rzut uproszczony; zweryfikuj z oryginałem.'));window.print();}
 function demo(){
- if(!warnUnsaved())return;
+ if(!admin||!warnUnsaved())return;
  ++requestId;const ls=[],l=(a,b)=>ls.push({kind:'line',points:[a,b],layer:'ŚCIANY'}),r=(x,y,w,h)=>{l([x,y],[x+w,y]);l([x+w,y],[x+w,y+h]);l([x+w,y+h],[x,y+h]);l([x,y+h],[x,y]);};r(0,0,24000,15000);r(500,500,23000,14000);l([8500,500],[8500,14500]);l([16000,500],[16000,14500]);l([8500,7500],[23500,7500]);for(const [x,y,t] of [[2500,7500,'Hala'],[11000,3500,'Biuro'],[18000,3500,'Serwerownia'],[11000,11000,'Korytarz'],[18000,11000,'Magazyn']])ls.push({kind:'text',x,y,size:390,text:t,layer:'OPISY'});
  openProject({id:'demo',demo:true,name:'Rzut demonstracyjny',filename:'Przykład – nie zapisuje się na serwerze',geometry:{bounds:[0,0,24000,15000],primitives:ls,layers:['ŚCIANY','OPISY'],warnings:[],unitMeters:.001},overlay:{devices:[],routes:[],unitMeters:.001}});$('projects').value='';}
 $('new').onclick=$('empty-import').onclick=newProject;$('cancel-import').onclick=()=>$('import-dialog').close();$('sample').onclick=demo;
@@ -242,10 +251,10 @@ $('import-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarge
 $('projects').onchange=async e=>{const val=e.target.value;if(!val)return;if(!warnUnsaved()){e.target.value=project&&!project.demo?project.id:'';return;}try{await load(val);}catch(e){status(e.message);}};
 $('save').onclick=save;$('select').onclick=()=>setMode('select');$('pan').onclick=()=>setMode('pan');$('route').onclick=()=>{if(project)setMode('route');};$('finish').onclick=finish;$('undo').onclick=()=>applyUndo(-1);$('redo').onclick=()=>applyUndo(1);$('fit').onclick=fit;$('fit-main').onclick=fitMain;$('area').onclick=()=>{if(project)setMode('area');};$('measure').onclick=()=>{if(project)setMode('measure');};$('base-search').oninput=renderBaseLayers;$('base-all').onclick=()=>bulkLayers(true);$('base-none').onclick=()=>bulkLayers(false);$('base-reset').onclick=()=>{if(project){baseVisible=Object.assign(Object.create(null),geom().layerDefaults||{});renderBaseLayers();render();}};$('zoom-in').onclick=()=>zoom(1.25);$('zoom-out').onclick=()=>zoom(.8);$('search').oninput=renderLibrary;$('category').onchange=$('brand').onchange=renderLibrary;
 $('unit').onchange=()=>{if(!project)return;const v=Number($('unit').value);update(overlay,'unitMeters',v>=1e-10&&v<=1e6?v:null);renderProperties();};
-$('orig').onclick=async()=>{if(!project||project.demo)return;try{const r=await fetch(API_BASE+'/api/admin/cad/projects/'+project.id+'/original',{credentials:API_BASE?'omit':'same-origin',headers:headers()});if(!r.ok)throw Error('Nie udało się pobrać oryginału.');download(project.filename,await r.blob(),'application/octet-stream');}catch(e){status(e.message);}};$('dxf').onclick=()=>exportDxf(false);$('full-dxf').onclick=()=>exportDxf(true);$('csv').onclick=csv;$('print').onclick=print;
-document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||$('import-dialog').open)return;if(e.key==='Escape')setMode('select');else if(e.key==='Enter'&&mode==='route')finish();else if(e.key==='Delete')remove();else if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();applyUndo(e.shiftKey?1:-1);}else if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();save();}});
+$('orig').onclick=async()=>{if(!project||project.demo)return;try{const r=await fetch(API_BASE+'/api/admin/cad/projects/'+project.id+'/original',{credentials:API_BASE?'omit':'same-origin',headers:headers()});if(r.status===401||r.status===403)lockCad('Brak dostępu do modułu CAD.');if(!r.ok)throw Error('Nie udało się pobrać oryginału.');download(project.filename,await r.blob(),'application/octet-stream');}catch(e){status(e.message);}};$('dxf').onclick=()=>exportDxf(false);$('full-dxf').onclick=()=>exportDxf(true);$('csv').onclick=csv;$('print').onclick=print;
+document.addEventListener('keydown',e=>{if(!admin)return;if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||$('import-dialog').open)return;if(e.key==='Escape')setMode('select');else if(e.key==='Enter'&&mode==='route')finish();else if(e.key==='Delete')remove();else if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();applyUndo(e.shiftKey?1:-1);}else if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();save();}});
 for(const c of C.categories)option($('category'),c.id,c.name);
 for(const b of [...new Set(C.library.map(x=>x.brand).filter(Boolean))].sort())option($('brand'),b,b);
 for(const c of C.cables)option($('cable'),c.id,c.label);
-renderLibrary();renderLayers();render();api('/api/me').then(async me=>{if(me.role!=='admin')throw Error('Moduł CAD dostępny tylko dla administratora.');admin=true;await refresh();}).catch(e=>{status(e.message);$('new').disabled=true;show($('auth-error'),true);$('auth-error').textContent=e.message;});
+renderLibrary();renderLayers();api('/api/me').then(async me=>{if(me.cadAccess!==true)throw Error('Moduł CAD dostępny wyłącznie dla właściciela MarkNet.');await refresh();unlockCad();}).catch(e=>lockCad(e.message));
 })();

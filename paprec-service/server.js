@@ -15,7 +15,7 @@ const {migrateInvitations,issueInvitation,sendPendingInvitations,setupInvitation
 const {migrateLoginHistory,purgeLoginHistory,recordLogin,setupLoginHistoryRoutes}=require('./login-history');
 const {renderProtocol}=require('./service-protocol');
 const {migrateWorkCalendar,setupWorkCalendar}=require('./work-calendar');
-const {migrateCadProjects,setupCadProjects}=require('./cad-projects');
+const {migrateCadProjects,setupCadProjects,canUseCad,cadOwnerOnly}=require('./cad-projects');
 const pushConfigured=Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT);
 if(pushConfigured)webpush.setVapidDetails(process.env.VAPID_SUBJECT,process.env.VAPID_PUBLIC_KEY,process.env.VAPID_PRIVATE_KEY);
 
@@ -232,7 +232,7 @@ app.post('/api/login',async(req,res,next)=>{
     }
   }catch(e){next(e);}
 });
-app.get('/api/me',auth,(req,res)=>res.json({username:req.user.username,email:req.user.email||'',first_name:req.user.first_name||'',last_name:req.user.last_name||'',role:req.user.role,organization_id:req.user.organization_id,clientName:req.user.organization_name||'MarkNet'}));
+app.get('/api/me',auth,(req,res)=>res.json({username:req.user.username,email:req.user.email||'',first_name:req.user.first_name||'',last_name:req.user.last_name||'',role:req.user.role,cadAccess:canUseCad(req.user),organization_id:req.user.organization_id,clientName:req.user.organization_name||'MarkNet'}));
 app.post('/api/logout',auth,async(req,res,next)=>{try{await db.query('DELETE FROM sessions WHERE token_hash=$1',[req.tokenHash]);if(!req.headers.authorization)res.set('Set-Cookie',sessionCookie('',0));res.json({ok:true});}catch(e){next(e);}});
 app.post('/api/change-password',auth,async(req,res,next)=>{
   try{
@@ -632,6 +632,7 @@ app.post('/api/admin/users/:id/reset-password',auth,adminOnly,longId,async(req,r
  }catch(e){next(e);}
 });
 app.get('/api/health',async(req,res)=>{if(!CONFIGURED)return res.status(503).json({status:'setup_required'});try{await db.query('SELECT 1');res.json({status:'ok'});}catch{res.status(503).json({status:'unavailable'});}});
+app.use('/cad',auth,cadOwnerOnly);
 app.use(express.static(path.join(__dirname,'public'),{index:'index.html',setHeaders(res){res.set('Cache-Control','no-store');}}));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
 app.use((err,req,res,next)=>{

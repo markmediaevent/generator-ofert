@@ -34,8 +34,8 @@ function closeModal(id){show(id,false);}
 const adminSectionIds=['cad-open','admin-reports','admin-push','admin-status','admin-users','admin-organizations','admin-archive','admin-login-history'];
 function restrictAdminSections(isAdmin){
  for(const id of adminSectionIds){
-  const el=$(id);show(id,isAdmin);el.inert=!isAdmin;
-  el.setAttribute('aria-hidden',String(!isAdmin));
+  const el=$(id),allowed=isAdmin&&(id!=='cad-open'||state.me?.cadAccess===true);show(id,allowed);el.inert=!allowed;
+  el.setAttribute('aria-hidden',String(!allowed));
  }
 }
 function purgeAdminData(){

@@ -19,5 +19,5 @@ assert.throws(()=>validate({devices:[{...d,symbol:'__proto__'}],routes:[]}));
 assert.throws(()=>validate({devices:[d,d],routes:[]}));
 assert.throws(()=>validate({devices:[],routes:[{...r,points:[[Infinity,0],[1,1]]}]}));
 const source=fs.readFileSync(require.resolve('../cad-projects'),'utf8');
-for(const m of source.matchAll(/app\.(get|post)\(p\+[^,]+,([^\n]+)/g))assert.match(m[2],/^auth,adminOnly,/);
+for(const m of source.matchAll(/app\.(get|post)\(p\+[^,]+,([^\n]+)/g))assert.match(m[2],/^auth,adminOnly,cadOwnerOnly,/);
 console.log('MarkNet CAD: katalog, geometria, walidacja i uprawnienia OK.');

@@ -28,7 +28,7 @@ function element(id){
  });
  return nodes.get(id);
 }
-const state={users:[{username:'admin-secret'}],organizations:[{name:'private'}]};
+const state={me:{role:'admin',cadAccess:true},users:[{username:'admin-secret'}],organizations:[{name:'private'}]};
 const adminUI=new Function('state','$','show','clear',
  app.slice(start,end)+'\nreturn {adminSectionIds,restrictAdminSections,purgeAdminData};')(
  state,element,(id,show)=>visible.set(id,show),el=>el.replaceChildren()
@@ -38,6 +38,11 @@ for(const id of adminUI.adminSectionIds){
  assert.equal(visible.get(id),true);
  assert.equal(element(id).inert,false);
 }
+state.me={role:'admin',cadAccess:false};
+adminUI.restrictAdminSections(true);
+assert.equal(visible.get('cad-open'),false,'CAD must be invisible for other admins');
+assert.equal(element('cad-open').inert,true);
+assert.equal(visible.get('admin-reports'),true,'other admin modules must remain accessible');
 element('login-history-list').textContent='192.0.2.40 / admin';
 element('login-history-list').children=['private IP'];
 element('login-history-org').children=['client org info'];
