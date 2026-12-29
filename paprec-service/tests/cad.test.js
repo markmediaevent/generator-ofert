@@ -24,3 +24,9 @@ console.log('MarkNet CAD: katalog, geometria, walidacja i uprawnienia OK.');
 
 assert.notEqual(C.byId.pir.shape,C.byId.dual.shape);assert.equal(C.byId['satel-slim-dual'].shape,C.byId.dual.shape);
 const legend=validate({devices:[{...d,symbol:'pir',zone:'01',input:'Z1',mountHeight:2.4,connection:'2EOL/NC',wire:'YTDY',wireLength:12},{...d,id:'c',symbol:'pir'}],routes:[],includeLegend:true});assert.equal(legend.includeLegend,true);assert.equal(legend.devices[0].connection,'2EOL/NC');assert.equal(legend.devices[0].mountHeight,2.4);assert.equal(C.legendRows(legend)[0].count,2);assert.equal(validate({devices:[],routes:[]}).includeLegend,false);
+
+const placement={x:10,y:100,width:80},ov=validate({devices:[{...d,symbol:'pir'}],routes:[],includeLegend:true,legendPlacement:placement});
+assert.deepEqual(ov.legendPlacement,placement);assert.equal(validate({devices:[],routes:[]}).legendPlacement,null);
+assert.throws(()=>validate({devices:[],routes:[],legendPlacement:{x:0,y:0,width:-2}}));
+const ld=C.legendDrawing(ov);assert.ok(ld.items.some(p=>p.t==='t'&&p.s==='PIR'));assert.ok(ld.height>54);assert.ok(C.legendFits(placement,ld,[0,0,100,100]));assert.equal(C.legendFits({...placement,x:60},ld,[0,0,100,100]),false);
+const sized=C.resizeSymbols([{id:'a',size:10,x:5},{id:'b',size:20,x:6}],['a'],{factor:2});assert.equal(sized[0].size,20);assert.equal(sized[0].x,5);assert.equal(sized[1].size,20);assert.equal(C.resizeSymbols(sized,['a','b'],{size:15})[1].size,15);assert.throws(()=>C.resizeSymbols(sized,['a'],{factor:NaN}));

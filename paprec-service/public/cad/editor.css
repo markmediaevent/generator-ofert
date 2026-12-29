@@ -5,3 +5,5 @@
 .cad-locked #workspace,.cad-locked .top-tools,.cad-locked #print-area{display:none!important}
 
 .legend-settings{margin:12px 0;padding:10px;border:1px solid #d5dce3;border-radius:7px}.legend-settings button{width:100%;margin:6px 0}.legend-table{width:100%;border-collapse:collapse;font-size:12px;color:#1c2633}.legend-table td,.legend-table th{border-bottom:1px solid #d5dce3;padding:6px;text-align:left;overflow-wrap:anywhere}.legend-table canvas{width:46px;height:30px;vertical-align:middle}.legend-table td:last-child{text-align:right}#legend-preview{max-height:60vh;overflow:auto}#legend-dialog{width:min(720px,95vw)}@media print{#print-legend{columns:1;break-before:page}#print-legend:empty{display:none}.legend-table{font-size:12px}.legend-table tr{break-inside:avoid}.legend-table thead{display:table-header-group}}
+
+.legend-scale{display:flex;gap:6px}.legend-scale>*{flex:1}.legend-settings input[type=number]{width:100%}.group-size{display:grid;gap:5px}.group-size button{width:100%}.tools button.active{outline:2px solid #1976c9;outline-offset:-2px}

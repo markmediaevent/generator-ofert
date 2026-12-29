@@ -60,7 +60,8 @@ function validate(data){
   return {id:rid,cable:r.cable,points:r.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error('Niepoprawny punkt.');return [coord(p[0]),coord(p[1])];}),tag:text(r.tag,80),from:text(r.from,60),to:text(r.to,60),port:text(r.port,100),notes:text(r.notes,400)};
  });
  for(const r of routes){if(r.from&&!devIds.has(r.from))r.from='';if(r.to&&!devIds.has(r.to))r.to='';}
- return {devices,routes,includeLegend:data.includeLegend===true,unitMeters:number(data.unitMeters,1e-10,1e6)?data.unitMeters:null};
+ let legendPlacement=null;if(data.legendPlacement!=null){const l=data.legendPlacement;if(!l||!number(l.x,-1e12,1e12)||!number(l.y,-1e12,1e12)||!number(l.width,1e-8,1e10))throw Error('Niepoprawne położenie legendy.');legendPlacement={x:l.x,y:l.y,width:l.width};}
+ return {devices,routes,includeLegend:data.includeLegend===true,legendPlacement,unitMeters:number(data.unitMeters,1e-10,1e6)?data.unitMeters:null};
 }
 // Bind the confirmed personal owner account once. No admin-wide access or
 // reassignment on later startups (even if a username is recreated).

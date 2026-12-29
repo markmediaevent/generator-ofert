@@ -41,7 +41,19 @@ async function exported(input,pageNumber,overlay){
   }
   label([d.x+f*10,d.y-f*16],d.tag||def.code,Math.max(4,f*8),col);
  }
- if(overlay.includeLegend){
+ if(overlay.includeLegend&&overlay.legendPlacement){
+  const layout=C.legendDrawing(overlay),l=overlay.legendPlacement;
+  if(!C.legendFits(l,layout,[0,0,pdf.width,pdf.height]))throw Error('Legenda poza stroną PDF. Zmniejsz lub przenieś legendę.');
+  const f=l.width/layout.width,t=(x,y)=>[l.x+x*f,l.y-y*f],h=layout.height*f;
+  page.drawRectangle({...map([l.x,l.y-h]),width:l.width,height:h,color:rgb(1,1,1),rotate:degrees(pdf.rotation)});
+  for(const s of layout.items){const col=colour(s.color),w=Math.max(.025,f);
+   if(s.t==='l')line(t(s.x1,s.y1),t(s.x2,s.y2),col,w);
+   else if(s.t==='r'){const arr=[t(s.x,s.y),t(s.x+s.w,s.y),t(s.x+s.w,s.y+s.h),t(s.x,s.y+s.h),t(s.x,s.y)];for(let j=1;j<arr.length;j++)line(arr[j-1],arr[j],col,w);}
+   else if(s.t==='p'){for(let j=2;j<s.p.length;j+=2)line(t(s.p[j-2],s.p[j-1]),t(s.p[j],s.p[j+1]),col,w);}
+   else if(s.t==='c')page.drawCircle({...map(t(s.x,s.y)),size:s.r*f,borderColor:col,borderWidth:w});
+   else if(s.t==='t'){const str=safeLabel(s.s),nom=s.size*f,measured=font.widthOfTextAtSize(str,nom),size=s.maxWidth&&measured>s.maxWidth*f?nom*s.maxWidth*f/measured:nom;if(size>0)label(t(s.x,s.y),str,size,col);}
+  }
+ }else if(overlay.includeLegend){
   const rows=C.legendRows(overlay),perPage=24,black=rgb(.12,.16,.2),gray=rgb(.82,.85,.88);
   for(let offset=0;offset<Math.max(1,rows.length);offset+=perPage){
    const lp=result.addPage([842,595]);lp.drawText('LEGENDA PROJEKTU - MarkNet CAD',{x:30,y:558,size:18,font,color:black});
