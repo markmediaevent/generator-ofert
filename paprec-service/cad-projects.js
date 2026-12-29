@@ -126,7 +126,7 @@ function setupCadProjects(app,db,auth,adminOnly){
  const overlayUpload=(req,res,next)=>form.none()(req,res,e=>e?error(res,400,'Zbyt duży lub niepoprawny projekt.'):next());
  const p='/api/admin/cad',accessOnly=cadAccessOnly(db);
  // All data queries for shared accounts are scoped to a current project grant.
- const scope=(req,alias,idx,edit=false)=>req.cadOwner?'':` AND EXISTS (SELECT 1 FROM cad_project_access a WHERE a.project_id=${alias}.id AND a.user_id=${idx}${edit?" AND a.access_level='edit'":''})`;
+ const scope=(req,alias,idx,edit=false)=>req.cadOwner?'':` AND EXISTS (SELECT 1 FROM cad_project_access a WHERE a.project_id=${alias}.id AND a.user_id=$${idx}${edit?" AND a.access_level='edit'":''})`;
  const args=(req,values)=>req.cadOwner?values:[...values,req.user.id];
  const projectEdit=async(req,res,next)=>{
   try{
