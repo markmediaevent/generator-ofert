@@ -34,3 +34,7 @@ Nowy moduł w portalu, wyłącznie dla osobistego konta właściciela MarkNet. O
 ## Położenie legendy i grupowe rozmiary
 - Wybór legendy na rzucie, przeciąganie w trybie Wybór, szerokość w jednostkach CAD, cofanie/ponawianie. W PDF kontrola granic strony; położenie zapisane w nakładce. PDF z ustawioną legendą zachowuje jedną wybraną stronę, legenda i symbole są wektorowe; tryb osobny nadal dostępny. DXF eksportuje legendę w zadanych współrzędnych na warstwie MARKNET_LEGENDA, bez maskowania podkładu.
 - Zaznaczenie symboli przez Ctrl/Shift + klik, ramkę lub wszystkie (Ctrl+A, także ukryte). Jednolity rozmiar CAD lub procentowa zmiana rozmiarów; geometria tras i położenie urządzeń pozostają bez zmian. Całą operację można cofnąć.
+
+## Własne kolory tras
+- Wybór RGB przed rysowaniem trasy i dla zaznaczonej trasy; przywracanie domyślnego koloru typu przewodu, undo/redo dla zapisanych zmian. Stare projekty bez pola color zachowują domyślną kolorystykę.
+- Kolor jest zapisywany w nakładce, PDF/druk, CSV (HEX) i DXF AC1018 (kolor True Color na encji linii/etykiety). Legenda rozróżnia trasę według typu i koloru; jej pozycja pozostaje bez zmian.

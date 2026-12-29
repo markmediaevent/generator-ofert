@@ -37,7 +37,7 @@ async function parseCad(input,ext,output,dir,page=1){
  await stage(['--max-old-space-size=100',path.join(__dirname,'cad-parser.cjs'),dxf,'dxf',output],{timeout:18000,maxRss:330});
 }
 const multer=require('multer');
-const {byId,cables}=require('./public/cad/catalog');
+const {byId,cables,normalizeRouteColor}=require('./public/cad/catalog');
 const cableMap=new Set(cables.map(c=>c.id));
 const maxFile=12*1024*1024,maxProjects=60;
 const text=(v,len)=>typeof v==='string'?v.trim().slice(0,len):'';
@@ -57,7 +57,7 @@ function validate(data){
   if(!r||!cableMap.has(r.cable)||!Array.isArray(r.points)||r.points.length<2||r.points.length>500)throw Error('Niepoprawna trasa.');
   vertices+=r.points.length;if(vertices>12000)throw Error('Za dużo punktów tras.');
   const rid=id(r.id);routeIds.add(rid);
-  return {id:rid,cable:r.cable,points:r.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error('Niepoprawny punkt.');return [coord(p[0]),coord(p[1])];}),tag:text(r.tag,80),from:text(r.from,60),to:text(r.to,60),port:text(r.port,100),notes:text(r.notes,400)};
+  return {id:rid,cable:r.cable,color:normalizeRouteColor(r.color),points:r.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw Error('Niepoprawny punkt.');return [coord(p[0]),coord(p[1])];}),tag:text(r.tag,80),from:text(r.from,60),to:text(r.to,60),port:text(r.port,100),notes:text(r.notes,400)};
  });
  for(const r of routes){if(r.from&&!devIds.has(r.from))r.from='';if(r.to&&!devIds.has(r.to))r.to='';}
  let legendPlacement=null;if(data.legendPlacement!=null){const l=data.legendPlacement;if(!l||!number(l.x,-1e12,1e12)||!number(l.y,-1e12,1e12)||!number(l.width,1e-8,1e10))throw Error('Niepoprawne położenie legendy.');legendPlacement={x:l.x,y:l.y,width:l.width};}

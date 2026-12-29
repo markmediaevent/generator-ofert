@@ -28,7 +28,7 @@ async function exported(input,pageNumber,overlay){
  const category=Object.fromEntries(C.categories.map(x=>[x.id,x]));const cables=Object.fromEntries(C.cables.map(x=>[x.id,x]));
  const inPage=p=>p[0]>=-pdf.width&&p[0]<=2*pdf.width&&p[1]>=-pdf.height&&p[1]<=2*pdf.height;
  // Limit off-page or pathological coordinates; all coordinates have already been validated by API.
- for(const r of overlay.routes){if(!r.points.every(inPage))continue;const col=colour(cables[r.cable].color);for(let i=1;i<r.points.length;i++)line(r.points[i-1],r.points[i],col,stroke*1.6);const xy=r.points[Math.floor(r.points.length/2)];label([xy[0]+stroke*2,xy[1]+stroke*2],r.tag,Math.max(4,base/160),col);}
+ for(const r of overlay.routes){if(!r.points.every(inPage))continue;const col=colour(C.routeColor(r));for(let i=1;i<r.points.length;i++)line(r.points[i-1],r.points[i],col,stroke*1.6);const xy=r.points[Math.floor(r.points.length/2)];label([xy[0]+stroke*2,xy[1]+stroke*2],r.tag,Math.max(4,base/160),col);}
  for(const d of overlay.devices){if(!inPage([d.x,d.y]))continue;const def=C.byId[d.symbol],col=colour(def.color),size=Math.min(d.size,base/3),f=size/24,a=d.angle*Math.PI/180,cs=Math.cos(a),sn=Math.sin(a);
   const t=(x,y)=>[d.x+f*(x*cs+y*sn),d.y+f*(x*sn-y*cs)];
   if(d.fov&&d.range&&overlay.unitMeters){const rad=Math.min(base*2,d.range/overlay.unitMeters),start=a-d.fov*Math.PI/360,end=a+d.fov*Math.PI/360;let prev=[d.x,d.y];for(let i=0;i<=24;i++){let b=start+(end-start)*i/24,q=[d.x+Math.cos(b)*rad,d.y+Math.sin(b)*rad];line(prev,q,col,stroke*.6);prev=q;}line(prev,[d.x,d.y],col,stroke*.6);}
