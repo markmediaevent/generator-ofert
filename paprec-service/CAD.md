@@ -1,0 +1,17 @@
+# MarkNet CAD (wersja do testów)
+Nowy moduł w portalu administratora. Oryginały DWG/DXF pozostają niezmienione; projekt w PostgreSQL przechowuje podgląd modelu 2D i niezależną nakładkę instalacji. Zapis korzysta z numeru rewizji, odrzucając nadpisanie zmian innej sesji. API jest dostępne wyłącznie po zalogowaniu administratora istniejącego portalu; nie publikuje rzutów klientom. Nie są wysyłane do zewnętrznych usług CAD.
+
+- 769 pozycji katalogowych: 233 uniwersalne, 58 MikroTik, 294 Aruba/HPE, 66 Hikvision, 67 Dahua, 51 ATTE; 28 typów przewodów i tras. To rodziny, warianty i konkretne kody produktów, a nie gwarantowany kompletny katalog handlowy. Model i producent są dowolnie edytowalne. Symbole są własnymi symbolami schematycznymi MarkNet, nie odwzorowaniem frontów ani normatywnym zestawem znaków.
+- Rysowanie instalacji: dodaj, przesuń, obróć, usuń; warstwy, cofnij/ponów, numeracja, metry na jednostkę CAD, kąt i zasięg kamer (umowne), opis portu i szafy/U, trasy wieloodcinkowe, przypięcie końców trasy do urządzeń.
+- Eksport: nakładka DXF w układzie współrzędnych oryginału, uproszczony rzut razem z nakładką DXF, CSV, druk/PDF, pobranie oryginału. Nie jest to zapis do DWG. Przy pomiarach ręcznie potwierdzić skalę. Eksport geometrii uproszczonej nie zachowuje wszystkich obiektów CAD, metadanych, layoutów, czcionek ani bloków.
+- Konwersja DWG przez `@mlightcad/libredwg-web` (GPL-3.0, wyłącznie proces Node po stronie serwera, nie publikujemy WASM do przeglądarki); odczyt DXF przez dxf-parser. Import CAD jest ograniczony do 12 MiB, 25 s, maks. 60 projektów; złożone pliki odrzucane. Render 512 MB: przed produkcją zmierzyć zużycie pamięci na rzutach klienta. DWG może wymagać zapisu do tekstowego DXF w zewnętrznym CAD.
+- Brak obliczeń rzeczywistego PoE, autoportów, projektu szafy w widoku elewacji, walidacji norm, modyfikacji architektury, pełnej historii rewizji oraz integracji z historią urządzenia i zgłoszeniami. Pole szafa/U i port jest opisowe.
+- Testy: `node tests/cad.test.js`, `node tests/cad-api.test.js`. Test API wykorzystuje adapter testowy zamiast produkcyjnej bazy. Przetestowano parser na tekstowym DXF i eksport DXF ponownie wczytany przez parser; smoke test UI na Chromium z rzutem przykładowym. Inicjalizacja WASM poprawna, ale nie wykonano importu prawdziwego pliku DWG użytkownika.
+- Wdrożenie: najpierw pull request do `paprec-service-2026` (API i panel bezpośredni), następnie odpowiadający mu pull request do `marknet-site` (panel na domenie marknet.com.pl). Nie wdrażać drugiego przed pierwszym. Przetestować kopię bazy lub środowisko testowe, uprawnienia, przykładowe rzuty użytkownika i kopię zapasową.
+
+## Źródła nazw modeli
+- MikroTik: https://mikrotik.com/products/group/switches, https://manual.mikrotik.com/hardware/switches/
+- HPE Aruba: https://arubanetworking.hpe.com/techdocs/AOS-CX/10.18.xxxx/HTML/REST/about-this-document/applicable-products.html oraz https://arubanetworking.hpe.com/techdocs/AOS-S/16.10/FCI/content/fci/applicable%20products%20all%2016.10.htm
+- Hikvision: https://www.hikvision.com/content/dam/hikvision/eu/product/transmission/Networking-Products_brochure-EU-Select-version-Oct.-2025-HR.pdf
+- Dahua: https://www.dahuatech.com/products/key-technologies/poe-2.0 oraz https://www.dahuasecurity.com/de/Products/All-Products/Transmission/PoE-Switches
+- ATTE: https://www.atte.pl/pl/blog/Kodowanie-nazw-produktow-ATTE/18, https://www.atte.pl/Switche, https://www.atte.pl/Ekstendery_PoE

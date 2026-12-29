@@ -15,6 +15,7 @@ const {migrateInvitations,issueInvitation,sendPendingInvitations,setupInvitation
 const {migrateLoginHistory,purgeLoginHistory,recordLogin,setupLoginHistoryRoutes}=require('./login-history');
 const {renderProtocol}=require('./service-protocol');
 const {migrateWorkCalendar,setupWorkCalendar}=require('./work-calendar');
+const {migrateCadProjects,setupCadProjects}=require('./cad-projects');
 const pushConfigured=Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT);
 if(pushConfigured)webpush.setVapidDetails(process.env.VAPID_SUBJECT,process.env.VAPID_PUBLIC_KEY,process.env.VAPID_PRIVATE_KEY);
 
@@ -88,6 +89,7 @@ async function init(){
   // Jednorazowo odzyskaj wysyłki błędnie oznaczone jako wykonane przez starszą wersję procesora.
   await db.query("CREATE TABLE IF NOT EXISTS service_migrations (migration_key TEXT PRIMARY KEY, executed_at TIMESTAMPTZ NOT NULL DEFAULT now())");
   await migrateWorkCalendar(db);
+  await migrateCadProjects(db);
   const repairRun=await db.query("INSERT INTO service_migrations(migration_key) VALUES('notification_delivery_repair_20261118') ON CONFLICT DO NOTHING RETURNING migration_key");
   if(repairRun.rowCount){
     const repair=await db.query("UPDATE notification_jobs SET status='pending', attempt_count=0, retry_at=now(), delivered_at=NULL, last_error=NULL WHERE status='delivered' AND delivered_at IS NOT NULL AND delivered_at < TIMESTAMPTZ '2026-11-18 08:30:00+00'");
@@ -615,6 +617,7 @@ setupTenancy(app,{db,categories,auth,adminOnly,hashPassword,clean,problem,longId
 setupWorkCalendar(app,{db,auth,adminOnly,problem});
 setupInvitationRoutes(app,{db,auth,adminOnly,hashPassword,problem,longId});
 setupLoginHistoryRoutes(app,{db,auth,adminOnly,problem});
+setupCadProjects(app,db,auth,adminOnly);
 app.post('/api/admin/users/:id/reset-password',auth,adminOnly,longId,async(req,res,next)=>{
  try{
   const password=typeof req.body?.newPassword==='string'?req.body.newPassword:'';
