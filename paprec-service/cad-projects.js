@@ -221,7 +221,7 @@ function setupCadProjects(app,db,auth,adminOnly){
    await fs.writeFile(input,row.original);
    try{await stage(['--max-old-space-size=125',path.join(__dirname,'cad-pdf.cjs'),'clean',input,String(row.geometry.pdf.page),output,info],{timeout:25000,maxRss:310});}catch{return error(res,422,'Nie udało się oczyścić podkładu PDF.');}
    const stat=await fs.stat(output);if(stat.size>24*MiB)return error(res,422,'Podkład jest za duży.');
-   const bytes=await fs.readFile(output),meta=JSON.parse(await fs.readFile(info,'utf8'));
+   const bytes=await fs.readFile(output),meta=JSON.parse(await fs.readFile(info,'utf8'));await fs.rm(dir,{recursive:true,force:true});dir=null;
    res.set('Access-Control-Expose-Headers','X-CAD-Text-Removed, X-CAD-Text-Skipped');res.set('X-CAD-Text-Removed',String(meta.count));res.set('X-CAD-Text-Skipped',String(meta.skipped));
    res.type('application/pdf');res.send(bytes);
   }finally{try{if(dir)await fs.rm(dir,{recursive:true,force:true});}finally{parsing=false;}}
