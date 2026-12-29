@@ -2,7 +2,7 @@
 (function(root,factory){const v=factory();if(typeof module==='object')module.exports=v;else root.MarkNetCadCatalog=v;})(typeof globalThis==='object'?globalThis:this,function(){
 'use strict';
 const categories=[
- ['CCTV','#1575c7','Monitoring CCTV'],['SSWIN','#198754','SSWiN'],['SKD','#b76a16','Kontrola dostępu'],['LAN','#8353c3','Sieci LAN / Wi-Fi'],['FIBER','#ad377c','Światłowody'],['RACK','#087e91','Szafy, obudowy, zasilanie'],['SSP','#d32f2f','SSP / ppoż.'],['TEL','#54728b','Telefonia / domofony'],['AUTO','#786139','Automatyka / BMS'],['CABLE','#626d7a','Trasy i infrastruktura']
+ ['CCTV','#1575c7','Monitoring CCTV'],['SSWIN','#dc2626','SSWiN'],['SKD','#b76a16','Kontrola dostępu'],['LAN','#8353c3','Sieci LAN / Wi-Fi'],['FIBER','#ad377c','Światłowody'],['RACK','#087e91','Szafy, obudowy, zasilanie'],['SSP','#d32f2f','SSP / ppoż.'],['TEL','#54728b','Telefonia / domofony'],['AUTO','#786139','Automatyka / BMS'],['CABLE','#626d7a','Trasy i infrastruktura']
 ].map(([id,color,name])=>({id,color,name}));
 const library=[];
 function add(category,lines){for(const line of lines.trim().split('\n')){const [id,label,code,shape,extra='']=line.trim().split('|');library.push({id,category,label,code,shape,extra,color:categories.find(c=>c.id===category).color});}}
@@ -372,10 +372,47 @@ const shapes={
  phone:[rect(-8,-10,16,20),rect(-5,-7,10,6),poly(-5,2,-5,6,5,6,5,2)],
  speaker:[poly(-9,-3,-4,-3,4,-8,4,8,-4,3,-9,3,-9,-3),poly(7,-5,10,0,7,5)],
 };
+// Distinct MarkNet plan symbols; IDs are stable for existing projects.
+Object.assign(shapes,{
+ alarmPir:[poly(-9,-9,-9,9,7,0,-9,-9),poly(8,-7,11,-4,12,0,11,4,8,7)],
+ alarmDual:[poly(-9,-9,-9,9,7,0,-9,-9),line(-12,-9,-12,9),poly(8,-7,11,-4,12,0,11,4,8,7)],
+ alarmCeiling:[circ(0,0,8),circ(0,0,3),line(0,-12,0,-8),line(0,8,0,12),line(-12,0,-8,0),line(8,0,12,0)],
+ alarmCurtain:[poly(-10,-8,-10,8,0,0,-10,-8),poly(0,0,12,-2,12,2,0,0)],
+ alarmGlass:[rect(-8,-10,16,20),poly(0,-10,-4,-1,4,2,-1,10),line(-4,-1,-8,4),line(4,2,8,-4)],
+ alarmShock:[rect(-12,-7,24,14),poly(-10,0,-7,0,-4,-4,0,4,4,-4,7,4,10,0)],
+ alarmSiren:[poly(-12,-4,-6,-4,3,-9,3,9,-6,4,-12,4,-12,-4),poly(6,-6,9,0,6,6),poly(9,-9,13,0,9,9)],
+ alarmSirenOut:[poly(-12,-4,-6,-4,3,-9,3,9,-6,4,-12,4,-12,-4),poly(6,-6,9,0,6,6),poly(9,-9,13,0,9,9),line(-12,-12,3,-12),line(-12,12,3,12)],
+});
+const alarmTypes={
+ pir:['alarmPir','PIR'],dual:['alarmDual','DUAL'],'pir-360':['alarmCeiling','PIR360'],'pir-curtain':['alarmCurtain','CK'],'outdoor-pir':['alarmPir','PIR-Z'],contact:['contact','K'],'contact-heavy':['contact','K-B'],glass:['alarmGlass','GB'],shock:['alarmShock','CW'],panic:['button','PN'],'panic-wireless':['button','PN-W'],'alarm-keypad':['keypad','M'],'alarm-keypad-touch':['keypad','M-T'],'input-expander':['board','EXP'],'siren-in':['alarmSiren','SW'],'siren-out':['alarmSirenOut','SZ']
+};
+const byAlarmCode={PIR:'pir',DUAL:'dual',PIR360:'pir-360',KM:'contact',GB:'glass',NAP:'panic',MAN:'alarm-keypad'};
+for(const d of library){
+ if(d.category!=='SSWIN')continue;
+ let type=alarmTypes[d.id]?d.id:byAlarmCode[d.code];
+ if(d.brand==='SATEL'){
+  if(/^(AGATE|CD-2|AOCD-260)(-|$)/.test(d.model))type='pir-curtain';
+  else if(/^(VD-1|AVD-200)(-|$)/.test(d.model))type='shock';
+  else if(/^SPW-/.test(d.model))type='siren-in';
+  else if(/^SP-|^SD-|^SPL-/.test(d.model))type='siren-out';
+  else if(/^INT-E$|^CA-64-E(PS)?$/.test(d.model))type='input-expander';
+ }
+ if(type&&alarmTypes[type]){[d.shape,d.code]=alarmTypes[type];if(['pir','dual','pir-360','pir-curtain','outdoor-pir'].includes(type))d.extra='detector';}
+}
 const byId=Object.fromEntries(library.map(x=>[x.id,x]));
 const cables=[
  ['TRAY-60','Koryto 60 mm','CABLE','#707e90'],['TRAY-100','Koryto 100 mm','CABLE','#707e90'],['TRAY-200','Koryto 200 mm','CABLE','#707e90'],['TRAY-300','Koryto 300 mm','CABLE','#707e90'],['LADDER','Drabinka kablowa','CABLE','#707e90'],['CONDUIT','Rura / peszel','CABLE','#707e90'],
- ['UTP5','UTP kat. 5e','LAN','#8353c3'],['UTP6','UTP kat. 6','LAN','#8353c3'],['FTP6','F/UTP kat. 6','LAN','#8353c3'],['SFTP6A','S/FTP kat. 6A','LAN','#8353c3'],['CAT7','S/FTP kat. 7','LAN','#8353c3'],['COAX','Przewód koncentryczny','CCTV','#1575c7'],['ALARM6','YTDY 6×0,5','SSWIN','#198754'],['ALARM8','YTDY 8×0,5','SSWIN','#198754'],['LIYCY','LiYCY ekranowany','AUTO','#786139'],['RS485','Magistrala RS-485','AUTO','#786139'],['KNX','KNX TP','AUTO','#786139'],['BUS','Magistrala alarmowa / KD','SKD','#b76a16'],['FIRE','Przewód ppoż. HTKSH','SSP','#d32f2f'],['FIRE-E','Przewód ognioodporny','SSP','#d32f2f'],['FO-OS2','Światłowód jednomodowy OS2','FIBER','#ad377c'],['FO-OM3','Światłowód wielomodowy OM3','FIBER','#ad377c'],['FO-OM4','Światłowód wielomodowy OM4','FIBER','#ad377c'],['PWR230','Przewód zasilający 230 V','RACK','#087e91'],['PWR24','Przewód zasilający DC','RACK','#087e91'],['TEL','Przewód telefoniczny','TEL','#54728b'],['SPEAKER','Przewód głośnikowy','TEL','#54728b'],['OTHER','Inny przewód','CABLE','#626d7a']
+ ['UTP5','UTP kat. 5e','LAN','#8353c3'],['UTP6','UTP kat. 6','LAN','#8353c3'],['FTP6','F/UTP kat. 6','LAN','#8353c3'],['SFTP6A','S/FTP kat. 6A','LAN','#8353c3'],['CAT7','S/FTP kat. 7','LAN','#8353c3'],['COAX','Przewód koncentryczny','CCTV','#1575c7'],['ALARM6','YTDY 6×0,5','SSWIN','#198754'],['ALARM8','YTDY 8×0,5','SSWIN','#198754'],['LIYCY','LiYCY ekranowany','AUTO','#786139'],['RS485','Magistrala RS-485','AUTO','#786139'],['KNX','KNX TP','AUTO','#786139'],['BUS','Magistrala alarmowa / KD','SKD','#2563eb'],['FIRE','Przewód ppoż. HTKSH','SSP','#d32f2f'],['FIRE-E','Przewód ognioodporny','SSP','#d32f2f'],['FO-OS2','Światłowód jednomodowy OS2','FIBER','#ad377c'],['FO-OM3','Światłowód wielomodowy OM3','FIBER','#ad377c'],['FO-OM4','Światłowód wielomodowy OM4','FIBER','#ad377c'],['PWR230','Przewód zasilający 230 V','RACK','#f57c00'],['PWR24','Przewód zasilający DC','RACK','#f57c00'],['TEL','Przewód telefoniczny','TEL','#54728b'],['SPEAKER','Przewód głośnikowy','TEL','#54728b'],['OTHER','Inny przewód','CABLE','#626d7a']
 ].map(([id,label,category,color])=>({id,label,category,color}));
-return {categories,library,byId,shapes,cables};
+// Legend entries reflect actual project devices and cable types, not library inventory.
+function legendRows(overlay){
+ const rows=new Map(),add=(key,row)=>{if(rows.has(key))rows.get(key).count++;else rows.set(key,{...row,count:1});};
+ for(const d of overlay.devices||[]){const def=Object.hasOwn(byId,d.symbol)&&byId[d.symbol];if(!def)continue;
+  const model=[d.brand,d.model].filter(Boolean).join(' '),label=model||def.label;
+  add(JSON.stringify(['device',def.category,def.shape,def.code,label]),{kind:'device',category:def.category,shape:def.shape,code:def.code,label,color:def.color});
+ }
+ for(const r of overlay.routes||[]){const def=cables.find(c=>c.id===r.cable);if(def)add('route:'+def.id,{kind:'route',category:def.category,code:def.id,label:def.label,color:def.color});}
+ return [...rows.values()].sort((a,b)=>a.category.localeCompare(b.category)||a.kind.localeCompare(b.kind)||a.code.localeCompare(b.code)||a.label.localeCompare(b.label));
+}
+return {categories,library,byId,shapes,cables,legendRows};
 });

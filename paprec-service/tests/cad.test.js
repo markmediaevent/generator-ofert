@@ -21,3 +21,6 @@ assert.throws(()=>validate({devices:[],routes:[{...r,points:[[Infinity,0],[1,1]]
 const source=fs.readFileSync(require.resolve('../cad-projects'),'utf8');
 for(const m of source.matchAll(/app\.(get|post)\(p\+[^,]+,([^\n]+)/g))assert.match(m[2],/^auth,adminOnly,cadOwnerOnly,/);
 console.log('MarkNet CAD: katalog, geometria, walidacja i uprawnienia OK.');
+
+assert.notEqual(C.byId.pir.shape,C.byId.dual.shape);assert.equal(C.byId['satel-slim-dual'].shape,C.byId.dual.shape);
+const legend=validate({devices:[{...d,symbol:'pir',zone:'01',input:'Z1',mountHeight:2.4,connection:'2EOL/NC',wire:'YTDY',wireLength:12},{...d,id:'c',symbol:'pir'}],routes:[],includeLegend:true});assert.equal(legend.includeLegend,true);assert.equal(legend.devices[0].connection,'2EOL/NC');assert.equal(legend.devices[0].mountHeight,2.4);assert.equal(C.legendRows(legend)[0].count,2);assert.equal(validate({devices:[],routes:[]}).includeLegend,false);
