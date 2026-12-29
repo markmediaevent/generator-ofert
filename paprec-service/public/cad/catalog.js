@@ -414,5 +414,38 @@ function legendRows(overlay){
  for(const r of overlay.routes||[]){const def=cables.find(c=>c.id===r.cable);if(def)add('route:'+def.id,{kind:'route',category:def.category,code:def.id,label:def.label,color:def.color});}
  return [...rows.values()].sort((a,b)=>a.category.localeCompare(b.category)||a.kind.localeCompare(b.kind)||a.code.localeCompare(b.code)||a.label.localeCompare(b.label));
 }
-return {categories,library,byId,shapes,cables,legendRows};
+// One logical vector layout shared by the canvas, vector PDF and DXF.
+const LEGEND_WIDTH=720;
+function legendDrawing(overlay){
+ const rows=legendRows(overlay),items=[],ink='#202c39',rule='#b7c1cb';
+ const add=(p,color=ink)=>items.push({...p,color});
+ const wrap=s=>{const out=[];let rest=String(s).replace(/[\r\n\t]/g,' ').trim();while(rest.length>58){let cut=rest.lastIndexOf(' ',58);if(cut<20)cut=58;out.push(rest.slice(0,cut));rest=rest.slice(cut).trim();}if(rest||!out.length)out.push(rest);return out;};
+ add(tx(14,24,'LEGENDA PROJEKTU',18));add(tx(13,47,'Symbol',12));add(tx(87,47,'Kod',12));add(tx(207,47,'Opis / model',12));add(tx(662,47,'Ilość',12));add(line(0,54,LEGEND_WIDTH,54),rule);
+ let y=54;
+ for(const row of rows){
+  const labels=wrap(row.label),h=Math.max(32,12+labels.length*16),mid=y+h/2,a=(x,b)=>[39+x*.8,mid+b*.8];
+  if(row.kind==='route')add(line(22,mid,56,mid),row.color);
+  else for(const s of shapes[row.shape]||shapes.box){
+   if(s.t==='l')add(line(...a(s.x1,s.y1),...a(s.x2,s.y2)),row.color);
+   else if(s.t==='r')add(rect(...a(s.x,s.y),s.w*.8,s.h*.8),row.color);
+   else if(s.t==='c')add(circ(...a(s.x,s.y),s.r*.8),row.color);
+   else if(s.t==='p'){const pts=[];for(let i=0;i<s.p.length;i+=2)pts.push(...a(s.p[i],s.p[i+1]));add(poly(...pts),row.color);}
+   else if(s.t==='t')add(tx(...a(s.x,s.y),s.s,s.size*.8),row.color);
+  }
+  add({...tx(87,y+20,row.code,13),maxWidth:112});labels.forEach((v,i)=>add({...tx(207,y+20+i*16,v,13),maxWidth:447}));add({...tx(675,y+20,String(row.count),13),maxWidth:38});y+=h;add(line(0,y,LEGEND_WIDTH,y),rule);
+ }
+ if(!rows.length){add(tx(14,y+22,'Brak urządzeń i tras',13));y+=34;}
+ const height=y+3;add(rect(0,0,LEGEND_WIDTH,height),ink);
+ return {width:LEGEND_WIDTH,height,items};
+}
+function legendFits(placement,drawing,bounds){
+ if(!placement)return true;const {x,y,width}=placement,h=width*drawing.height/drawing.width;const eps=Math.max(bounds[2]-bounds[0],bounds[3]-bounds[1])*1e-8;
+ return x>=bounds[0]-eps&&y<=bounds[3]+eps&&x+width<=bounds[2]+eps&&y-h>=bounds[1]-eps;
+}
+function resizeSymbols(devices,ids,{size,factor}={}){
+ if(!(Number.isFinite(size)&&size>0)&&!(size==null&&Number.isFinite(factor)&&factor>0))throw Error('Niepoprawny rozmiar.');
+ const chosen=new Set(ids),updated=devices.map(d=>chosen.has(d.id)?{...d,size:Math.min(1e10,Math.max(1e-8,size??d.size*factor))}:d);
+ return updated;
+}
+return {categories,library,byId,shapes,cables,legendRows,legendDrawing,legendFits,resizeSymbols};
 });

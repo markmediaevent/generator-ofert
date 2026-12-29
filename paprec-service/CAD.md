@@ -30,3 +30,7 @@ Nowy moduł w portalu, wyłącznie dla osobistego konta właściciela MarkNet. O
 - Nowe rozróżnialne symbole MarkNet (PIR, dualna, sufitowa, kurtyna, zbicie szyby, wibracje, sygnalizatory). Istniejące ID i oznaczenia zapisanych urządzeń pozostają bez zmian. Nie jest to normatywna biblioteka DWG.
 - Pola SSWiN: strefa, wejście, wysokość, typ linii, typ i długość przewodu, kąt i zasięg detektora. CSV zawiera nowe pola. Zasięgi umowne wymagają danych producenta.
 - Opcjonalna legenda z użytych symboli, modeli i tras, z licznością; podgląd w edytorze, ustawienie zapisane w nakładce, PDF/druk na osobnych stronach, DXF po prawej stronie rzutu. Oryginał pozostaje bez zmian. Legenda nie uwzględnia filtrów widoku.
+
+## Położenie legendy i grupowe rozmiary
+- Wybór legendy na rzucie, przeciąganie w trybie Wybór, szerokość w jednostkach CAD, cofanie/ponawianie. W PDF kontrola granic strony; położenie zapisane w nakładce. PDF z ustawioną legendą zachowuje jedną wybraną stronę, legenda i symbole są wektorowe; tryb osobny nadal dostępny. DXF eksportuje legendę w zadanych współrzędnych na warstwie MARKNET_LEGENDA, bez maskowania podkładu.
+- Zaznaczenie symboli przez Ctrl/Shift + klik, ramkę lub wszystkie (Ctrl+A, także ukryte). Jednolity rozmiar CAD lub procentowa zmiana rozmiarów; geometria tras i położenie urządzeń pozostają bez zmian. Całą operację można cofnąć.
