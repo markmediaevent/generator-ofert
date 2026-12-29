@@ -404,14 +404,17 @@ const cables=[
  ['TRAY-60','Koryto 60 mm','CABLE','#707e90'],['TRAY-100','Koryto 100 mm','CABLE','#707e90'],['TRAY-200','Koryto 200 mm','CABLE','#707e90'],['TRAY-300','Koryto 300 mm','CABLE','#707e90'],['LADDER','Drabinka kablowa','CABLE','#707e90'],['CONDUIT','Rura / peszel','CABLE','#707e90'],
  ['UTP5','UTP kat. 5e','LAN','#8353c3'],['UTP6','UTP kat. 6','LAN','#8353c3'],['FTP6','F/UTP kat. 6','LAN','#8353c3'],['SFTP6A','S/FTP kat. 6A','LAN','#8353c3'],['CAT7','S/FTP kat. 7','LAN','#8353c3'],['COAX','Przewód koncentryczny','CCTV','#1575c7'],['ALARM6','YTDY 6×0,5','SSWIN','#198754'],['ALARM8','YTDY 8×0,5','SSWIN','#198754'],['LIYCY','LiYCY ekranowany','AUTO','#786139'],['RS485','Magistrala RS-485','AUTO','#786139'],['KNX','KNX TP','AUTO','#786139'],['BUS','Magistrala alarmowa / KD','SKD','#2563eb'],['FIRE','Przewód ppoż. HTKSH','SSP','#d32f2f'],['FIRE-E','Przewód ognioodporny','SSP','#d32f2f'],['FO-OS2','Światłowód jednomodowy OS2','FIBER','#ad377c'],['FO-OM3','Światłowód wielomodowy OM3','FIBER','#ad377c'],['FO-OM4','Światłowód wielomodowy OM4','FIBER','#ad377c'],['PWR230','Przewód zasilający 230 V','RACK','#f57c00'],['PWR24','Przewód zasilający DC','RACK','#f57c00'],['TEL','Przewód telefoniczny','TEL','#54728b'],['SPEAKER','Przewód głośnikowy','TEL','#54728b'],['OTHER','Inny przewód','CABLE','#626d7a']
 ].map(([id,label,category,color])=>({id,label,category,color}));
-// Legend entries reflect actual project devices and cable types, not library inventory.
+const cableById=Object.fromEntries(cables.map(c=>[c.id,c]));
+function normalizeRouteColor(value){return typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value.toLowerCase():null;}
+function routeColor(route){return normalizeRouteColor(route?.color)||(Object.hasOwn(cableById,route?.cable)?cableById[route.cable].color:'#626d7a');}
+// Legend entries reflect actual project devices, cable types and colors.
 function legendRows(overlay){
  const rows=new Map(),add=(key,row)=>{if(rows.has(key))rows.get(key).count++;else rows.set(key,{...row,count:1});};
  for(const d of overlay.devices||[]){const def=Object.hasOwn(byId,d.symbol)&&byId[d.symbol];if(!def)continue;
   const model=[d.brand,d.model].filter(Boolean).join(' '),label=model||def.label;
   add(JSON.stringify(['device',def.category,def.shape,def.code,label]),{kind:'device',category:def.category,shape:def.shape,code:def.code,label,color:def.color});
  }
- for(const r of overlay.routes||[]){const def=cables.find(c=>c.id===r.cable);if(def)add('route:'+def.id,{kind:'route',category:def.category,code:def.id,label:def.label,color:def.color});}
+ for(const r of overlay.routes||[]){const def=Object.hasOwn(cableById,r.cable)&&cableById[r.cable];if(def){const color=routeColor(r),label=def.label+(color!==def.color?' ('+color.toUpperCase()+')':'');add('route:'+def.id+':'+color,{kind:'route',category:def.category,code:def.id,label,color});}}
  return [...rows.values()].sort((a,b)=>a.category.localeCompare(b.category)||a.kind.localeCompare(b.kind)||a.code.localeCompare(b.code)||a.label.localeCompare(b.label));
 }
 // One logical vector layout shared by the canvas, vector PDF and DXF.
@@ -424,7 +427,7 @@ function legendDrawing(overlay){
  let y=54;
  for(const row of rows){
   const labels=wrap(row.label),h=Math.max(32,12+labels.length*16),mid=y+h/2,a=(x,b)=>[39+x*.8,mid+b*.8];
-  if(row.kind==='route')add(line(22,mid,56,mid),row.color);
+  if(row.kind==='route')add({...line(22,mid,56,mid),routeColor:true},row.color);
   else for(const s of shapes[row.shape]||shapes.box){
    if(s.t==='l')add(line(...a(s.x1,s.y1),...a(s.x2,s.y2)),row.color);
    else if(s.t==='r')add(rect(...a(s.x,s.y),s.w*.8,s.h*.8),row.color);
@@ -447,5 +450,5 @@ function resizeSymbols(devices,ids,{size,factor}={}){
  const chosen=new Set(ids),updated=devices.map(d=>chosen.has(d.id)?{...d,size:Math.min(1e10,Math.max(1e-8,size??d.size*factor))}:d);
  return updated;
 }
-return {categories,library,byId,shapes,cables,legendRows,legendDrawing,legendFits,resizeSymbols};
+return {categories,library,byId,shapes,cables,legendRows,legendDrawing,legendFits,resizeSymbols,normalizeRouteColor,routeColor};
 });
