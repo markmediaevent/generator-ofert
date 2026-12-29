@@ -38,3 +38,8 @@ const addedCables=[["ALARM4","YTDY 4×0,5","SSWIN","#198754"],["YDYP-3X15","YDYp
 assert.equal(new Set(C.cables.map(c=>c.id)).size,C.cables.length);
 for(const [id,label,category,color] of addedCables){const cable=C.cables.find(c=>c.id===id);assert.deepEqual(cable,{id,label,category,color});const ov=validate({devices:[],routes:[{id:'new-route',cable:id,points:[[0,0],[1,1]],color:'#123ABC'}]});assert.equal(ov.routes[0].cable,id);assert.equal(C.routeColor(ov.routes[0]),'#123abc');assert.ok(C.legendRows(ov)[0].label.includes(label));}
 console.log('MarkNet CAD: przewody YTDY 4×0,5, YDYp, YDY – katalog, walidacja i legenda OK.');
+
+const hiddenBase=validate({devices:[{...d,tag:'KEEP-MARKNET'}],routes:[],hideBaseText:true});assert.equal(hiddenBase.hideBaseText,true);assert.equal(hiddenBase.devices[0].tag,'KEEP-MARKNET');assert.equal(validate({devices:[],routes:[]}).hideBaseText,false);
+const {stripTextOperators}=require('../cad-pdf.cjs');const simple='q 1 0 0 1 0 0 cm BT /F1 10 Tf (literal BT \\) ET) Tj [(hello) -10 <4142>] TJ ET 0 0 m 100 100 l S Q';const clean=stripTextOperators(simple);assert.equal(clean.count,2);assert.equal(clean.skipped,false);assert.ok(clean.source.includes('() Tj [] TJ'));assert.ok(clean.source.includes('0 0 m 100 100 l S'));assert.equal(stripTextOperators('BT 7 Tr (clip) Tj ET').skipped,true);assert.equal(stripTextOperators('BI /W 10 ID random EI').skipped,true);
+
+assert.deepEqual(validate({devices:[],routes:[],baseMasks:[{x:1,y:2,width:3,height:4}]}).baseMasks,[{x:1,y:2,width:3,height:4}]);assert.throws(()=>validate({devices:[],routes:[],baseMasks:[{x:1,y:2,width:-1,height:4}]}));
