@@ -4,6 +4,8 @@ const express=require('express');
 const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
 (async()=>{let row=null,binding=null,grants=new Set(),shares=new Map(),owner={id:'42',username:'marknet',role:'admin',is_active:true,deleted_at:null};
  const db={query:async(sql,args=[])=>{
+  // Match real PostgreSQL bind semantics: catch absent/misnumbered placeholders.
+  const placeholders=new Set([...sql.matchAll(/\$(\d+)/g)].map(m=>Number(m[1])));assert.deepEqual([...placeholders].sort((a,b)=>a-b),args.map((_,i)=>i+1),'SQL bind parameters: '+sql);
   if(sql.startsWith('CREATE TABLE IF NOT EXISTS cad_owner_access'))return{rows:[]};
   if(sql.startsWith('INSERT INTO cad_owner_access')){if(!binding&&owner?.username===args[0]&&owner.role==='admin'&&owner.is_active&&!owner.deleted_at)binding=owner.id;return{rows:[]};}
   if(sql.startsWith('SELECT a.user_id FROM cad_owner_access'))return{rows:binding&&owner?.id===binding&&owner.username===args[0]&&owner.role==='admin'&&owner.is_active&&!owner.deleted_at?[{user_id:binding}]:[]};
@@ -20,8 +22,8 @@ const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
   if(sql.startsWith('SELECT count(*)'))return{rows:[{n:0}]};
   if(sql.startsWith('INSERT INTO cad_projects')){row={id:'1',organization_id:args[0],name:args[1],filename:args[4],original:args[6],geometry:JSON.parse(args[7]),overlay:JSON.parse(args[8]),revision:1};return{rows:[{id:'1',revision:1}]};}
   if(sql.startsWith('SELECT c.id')&&sql.includes('WHERE c.id')){const a=args.length>1?shares.get(args[0]+':'+args[1]):'owner';return{rows:row&&row.id===args[0]&&a?[{...row,access_level:a}]:[]};}
-  if(sql.startsWith('SELECT filename,original'))return{rows:row&&row.id===args[0]&&(args.length===1||shares.has(args[0]+':'+args[1]))?[row]:[]};
-  if(sql.startsWith('UPDATE cad_projects')){if(!row||row.id!==args[2]||row.revision!==args[3]||(args.length>4&&shares.get(args[2]+':'+args[4])!=='edit'))return{rows:[]};row.overlay=JSON.parse(args[0]);row.revision++;return{rows:[{revision:row.revision}]};}
+  if(sql.startsWith('SELECT filename,original')){if(args.length>1)assert.match(sql,/a\.user_id=\$2/);return{rows:row&&row.id===args[0]&&(args.length===1||shares.has(args[0]+':'+args[1]))?[row]:[]};}
+  if(sql.startsWith('UPDATE cad_projects')){if(args.length>4)assert.match(sql,/a\.user_id=\$5 AND a\.access_level='edit'/);if(!row||row.id!==args[2]||row.revision!==args[3]||(args.length>4&&shares.get(args[2]+':'+args[4])!=='edit'))return{rows:[]};row.overlay=JSON.parse(args[0]);row.revision++;return{rows:[{revision:row.revision}]};}
   if(sql.startsWith('SELECT c.id'))return{rows:row&&(args.length===0||shares.has(row.id+':'+args[0]))?[{id:row.id,name:row.name,access_level:shares.get(row.id+':'+args[0])}]:[]};
   if(sql.startsWith('SELECT id,name'))return{rows:[{id:'1',name:'TEST'}]};
   throw Error('Unhandled query: '+sql);
@@ -54,6 +56,7 @@ const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
   assert.equal((await call('/access','client')).status,403);
   assert.equal((await post('/projects/1/access',{user_id:'7',access_level:'view'})).status,200);
   assert.equal((await (await call('/projects/1','client')).json()).access_level,'view');
+  const sharedOriginal=await call('/projects/1/original','client');assert.equal(sharedOriginal.status,200);assert.equal(await sharedOriginal.text(),original);
   assert.equal((await (await call('/projects','client')).json()).projects.length,1);
   assert.equal((await call('/projects/2','client')).status,404);
   assert.equal((await call('/projects/2/original','client')).status,404);
@@ -75,6 +78,18 @@ const {setupCadProjects,migrateCadOwner,canUseCad}=require('../cad-projects');
   const input=new FormData();input.append('organization','1');input.append('name','PDF test');input.append('page','2');input.append('drawing',new Blob([bytes]),'test.pdf');r=await call('/projects','admin',{method:'POST',body:input});assert.equal(r.status,201,await r.clone().text());assert.equal(row.geometry.pdf.page,2);assert.equal(row.geometry.pdf.count,2);assert.deepEqual(row.geometry.bounds,[0,0,500,850]);assert.equal(row.geometry.unitMeters,null);
   assert.deepEqual(Buffer.from(await (await call('/projects/1/original')).arrayBuffer()),Buffer.from(bytes));
   const exp=new FormData();exp.append('overlay',JSON.stringify({devices:[{id:'p',symbol:'satel-slim-dual',x:200,y:400,angle:0,size:30,tag:'PIR-001'}],routes:[],unitMeters:.01}));r=await call('/projects/1/export-pdf','admin',{method:'POST',body:exp});assert.equal(r.status,200,await r.clone().text());let out=await require('pdf-lib').PDFDocument.load(await r.arrayBuffer());assert.equal(out.getPageCount(),1);const expLegend=new FormData();expLegend.append('overlay',JSON.stringify({devices:[{id:'p',symbol:'satel-slim-dual',x:200,y:400,angle:0,size:30}],routes:[],includeLegend:true}));const legRes=await call('/projects/1/export-pdf','admin',{method:'POST',body:expLegend});assert.equal(legRes.status,200);assert.equal((await require('pdf-lib').PDFDocument.load(await legRes.arrayBuffer())).getPageCount(),2);const inline=new FormData();inline.append('overlay',JSON.stringify({devices:[{id:'p',symbol:'pir',x:200,y:400,angle:0,size:30}],routes:[{id:'color-line',cable:'ALARM6',points:[[50,300],[300,300]],color:'#ff8800'}],includeLegend:true,legendPlacement:{x:25,y:800,width:200}}));const inRes=await call('/projects/1/export-pdf','admin',{method:'POST',body:inline});assert.equal(inRes.status,200,await inRes.clone().text());const inDoc=await require('pdf-lib').PDFDocument.load(await inRes.arrayBuffer());assert.equal(inDoc.getPageCount(),1);assert.equal(inDoc.getPage(0).getRotation().angle,90);assert.equal(out.getPage(0).getRotation().angle,90);assert.equal(out.getPage(0).getCropBox().width,850);
-  assert.equal((await call('/projects/1/original','client')).status,403);owner={...owner,id:'99'};await migrateCadOwner(db);assert.equal(canUseCad(owner),false);assert.equal((await call('/projects')).status,403);console.log('CAD API: owner ID binding, denied all other accounts and replacement login, DXF and save passed (test database adapter).');
+  assert.equal((await call('/projects/1/original','client')).status,403);
+  // A shared PDF must deliver identical original bytes to its viewer and permit export.
+  assert.equal((await post('/access',{user_id:'7',enabled:true})).status,200);
+  assert.equal((await post('/projects/1/access',{user_id:'7',access_level:'view'})).status,200);
+  const pdfShared=await call('/projects/1/original','client');assert.equal(pdfShared.status,200);assert.deepEqual(Buffer.from(await pdfShared.arrayBuffer()),Buffer.from(bytes));
+  const sharedExport=await call('/projects/1/export-pdf','client',{method:'POST',body:exp});assert.equal(sharedExport.status,200,await sharedExport.clone().text());assert.equal((await require('pdf-lib').PDFDocument.load(await sharedExport.arrayBuffer())).getPageCount(),1);
+  assert.equal((await call('/projects/2/export-pdf','client',{method:'POST',body:exp})).status,404);
+  assert.equal((await post('/projects/1/access',{user_id:'7',access_level:'none'})).status,200);
+  assert.equal((await call('/projects/1/original','client')).status,404);
+  assert.equal((await call('/projects/1/export-pdf','client',{method:'POST',body:exp})).status,404);
+  assert.equal((await post('/access',{user_id:'7',enabled:false})).status,200);
+  console.log('CAD API: shared PDF original bytes, export, denied unshared projects and SQL bind parameters passed.');
+  owner={...owner,id:'99'};await migrateCadOwner(db);assert.equal(canUseCad(owner),false);assert.equal((await call('/projects')).status,403);console.log('CAD API: owner ID binding, denied all other accounts and replacement login, DXF and save passed (test database adapter).');
  }finally{server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
